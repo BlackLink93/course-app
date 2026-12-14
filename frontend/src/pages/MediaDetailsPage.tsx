@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router'
 import type { ItemsLoad, MediaItem } from '../types/media'
-import { useGenres } from '../hooks/useGenres'
 import { ItemsStatus } from '../components/ItemsStatus'
 
 type MediaDetailsPageProps = {
@@ -25,7 +24,6 @@ const statusLabels: Record<string, string> = {
 export function MediaDetailsPage({ items, load, onRetry, onDelete }: MediaDetailsPageProps) {
     const { id } = useParams()
     const navigate = useNavigate()
-    const { load: genresLoad } = useGenres()
     const [deleting, setDeleting] = useState(false)
     const [deleteError, setDeleteError] = useState('')
 
@@ -51,10 +49,6 @@ export function MediaDetailsPage({ items, load, onRetry, onDelete }: MediaDetail
         )
     }
 
-    const genreName = genresLoad.status === 'success'
-        ? genresLoad.data.find((genre) => genre.id === item.genre)?.name
-        : undefined
-
     async function handleDelete(target: MediaItem) {
         if (deleting) return
         if (!window.confirm(`Удалить запись «${target.title}»?`)) return
@@ -77,7 +71,7 @@ export function MediaDetailsPage({ items, load, onRetry, onDelete }: MediaDetail
             <p>{item.description}</p>
             <p>Тип: {kindLabels[item.kind]}</p>
             <p>Год выхода: {item.year}</p>
-            <p>Жанр: {genreName ?? item.genre}</p>
+            <p>Жанр: {item.genreName}</p>
             <p>Статус просмотра: {statusLabels[item.status]}</p>
             <p>Оценка: {item.rating} из 10</p>
             <p>В избранном: {item.favorite ? 'да' : 'нет'}</p>

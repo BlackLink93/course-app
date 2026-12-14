@@ -115,9 +115,7 @@ export default function App() {
                 <Route path="auth" element={<AuthPage auth={auth} />} />
 
                 <Route element={<RequireAuth auth={auth} />}>
-                    <Route path="media" element={
-                        <MediaPage items={items} load={itemsLoad} onRetry={retryItems} />
-                    } />
+                    <Route path="media" element={<MediaPage />} />
                     <Route path="media/new" element={<NewMediaPage onCreate={createItem} />} />
                     <Route path="media/:id" element={
                         <MediaDetailsPage items={items} load={itemsLoad}

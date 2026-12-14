@@ -22,6 +22,7 @@ export function MediaCard({ item }: MediaCardProps) {
             </h2>
             <p>{item.description}</p>
             <p>{kindLabels[item.kind]}, {item.year}</p>
+            <p>Жанр: {item.genreName}</p>
             <p>Статус: {statusLabels[item.status]}</p>
             <p>Оценка: {item.rating} из 10</p>
         </article>

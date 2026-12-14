@@ -1,56 +1,95 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { MediaCard } from '../components/MediaCard'
+import { MediaFiltersForm } from '../components/MediaFiltersForm'
 import { ItemsStatus } from '../components/ItemsStatus'
-import type { ItemsLoad, MediaItem, WatchStatus } from '../types/media'
+import { emptyMediaFilters, getMediaEntries } from '../services/media'
+import type { MediaFilters } from '../services/media'
+import type { MediaItem } from '../types/media'
 
-type MediaPageProps = {
-    items: MediaItem[]
-    load: ItemsLoad
-    onRetry: () => void
-}
+// Результат загрузки помечен ключом «фильтры + номер попытки».
+// Показываем его, только если ключ совпадает с текущими фильтрами.
+type ListResult =
+    | { key: string; status: 'success'; items: MediaItem[] }
+    | { key: string; status: 'error'; message: string }
 
-export function MediaPage({ items, load, onRetry }: MediaPageProps) {
-    const [status, setStatus] = useState<WatchStatus | 'all'>('all')
+export function MediaPage() {
+    // Применённые фильтры — единственный источник для запроса.
+    const [filters, setFilters] = useState<MediaFilters>(emptyMediaFilters)
+    const [attempt, setAttempt] = useState(0)
+    const [result, setResult] = useState<ListResult | null>(null)
+    // Меняется при сбросе из сообщения «ничего не найдено»,
+    // чтобы панель фильтров очистила свои поля.
+    const [formKey, setFormKey] = useState(0)
+    const requestKey = `${JSON.stringify(filters)}:${attempt}`
 
-    const visibleItems = items.filter((item) =>
-        status === 'all' || item.status === status
-    )
+    useEffect(() => {
+        const key = `${JSON.stringify(filters)}:${attempt}`
+        let active = true
+
+        getMediaEntries(filters)
+            .then((items) => {
+                if (active) setResult({ key, status: 'success', items })
+            })
+            .catch((error: unknown) => {
+                if (!active) return
+                setResult({
+                    key,
+                    status: 'error',
+                    message: error instanceof Error
+                        ? error.message : 'Не удалось загрузить записи.',
+                })
+            })
+
+        return () => {
+            active = false
+        }
+    }, [filters, attempt])
+
+    const current = result !== null && result.key === requestKey ? result : null
+    const loading = current === null
+    const hasFilters =
+        filters.query !== '' ||
+        filters.status !== 'all' ||
+        filters.genreId !== 'all'
+
+    function resetFilters() {
+        setFilters(emptyMediaFilters)
+        setFormKey((value) => value + 1)
+    }
+
+    function retry() {
+        setAttempt((value) => value + 1)
+    }
 
     return (
         <section>
             <h1>Мои фильмы и сериалы</h1>
             <Link to="/media/new">Добавить запись</Link>
 
-            <div className="filter">
-                <label htmlFor="status-filter">Статус просмотра</label>
-                <select id="status-filter" value={status} onChange={(e) => {
-                    const value = e.target.value
-                    if (value === 'all' || value === 'planned' || value === 'watching' || value === 'watched') {
-                        setStatus(value)
-                    }
-                }}>
-                    <option value="all">Все</option>
-                    <option value="planned">Запланировано</option>
-                    <option value="watching">Смотрю</option>
-                    <option value="watched">Просмотрено</option>
-                </select>
-                <button type="button" onClick={() => setStatus('all')}>Сбросить фильтр</button>
-            </div>
+            <MediaFiltersForm key={formKey} value={filters}
+                pending={loading} onApply={setFilters} />
 
-            {load.status !== 'success' ? (
-                <ItemsStatus load={load} onRetry={onRetry} />
-            ) : items.length === 0 ? (
-                <p>Записей пока нет.</p>
-            ) : visibleItems.length === 0 ? (
-                <p>Нет записей с таким статусом.</p>
-            ) : (
-                <div className="media-list">
-                    {visibleItems.map((item) => (
-                        <MediaCard key={item.id} item={item} />
-                    ))}
-                </div>
-            )}
+            {current === null ? null
+                : current.status === 'error' ? (
+                    <ItemsStatus load={{ status: 'error', message: current.message }}
+                        onRetry={retry} />
+                ) : current.items.length === 0 ? (
+                    hasFilters ? (
+                        <div className="notice">
+                            <p>По выбранным фильтрам ничего не найдено.</p>
+                            <button type="button" onClick={resetFilters}>Сбросить фильтры</button>
+                        </div>
+                    ) : (
+                        <p>Записей пока нет. <Link to="/media/new">Добавьте первую</Link></p>
+                    )
+                ) : (
+                    <div className="media-list">
+                        {current.items.map((item) => (
+                            <MediaCard key={item.id} item={item} />
+                        ))}
+                    </div>
+                )}
         </section>
     )
 }

@@ -25,6 +25,7 @@ React, TypeScript, Vite, Supabase (PostgreSQL). Node.js 24.21.0.
    `supabase/migrations/202611082300_initial_schema.sql`,
    `supabase/seed.sql`,
    `supabase/migrations/202611082310_media_entries_owner_policies.sql`.
+    `supabase/migrations/202612141200_media_genre_link.sql`.
 2. В Authentication → URL Configuration добавьте адрес Vite
    (например `http://localhost:5173`) в Redirect URLs.
 3. Скопируйте `frontend/.env.example` в `frontend/.env.local` и укажите
@@ -56,11 +57,12 @@ npm run preview
 
 ## Что работает сейчас
 
-Регистрация, вход и выход, личный каталог в Supabase с фильтром по статусу.
+Регистрация, вход и выход, личный каталог в Supabase. Список показывает
+название жанра и фильтруется в запросе к базе по названию, статусу и жанру.
 Адреса приложения:
 
 - `/auth` — вход и регистрация
-- `/media` — список записей с фильтром по статусу просмотра
+- `/media` — список записей с поиском по названию, фильтрами по статусу и жанру
 - `/media/:id` — подробности записи, удаление с подтверждением
 - `/media/new` — добавление записи
 - `/media/:id/edit` — редактирование записи
@@ -88,8 +90,9 @@ SQL схемы и прав — в `supabase/migrations`, начальные жа
 
 ## Текущие ограничения
 
-Связанные сценарии и второй параметр поиска появятся в ЛР 7,
-backend на Node.js — в ЛР 8.
+Жанры — общий справочник: через интерфейс они не изменяются, а жанр,
+используемый в записях, база удалить не даёт (RESTRICT).
+Backend на Node.js появится в ЛР 8.
 
 ## Использование ИИ
 

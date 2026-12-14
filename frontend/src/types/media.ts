@@ -10,9 +10,11 @@ export type MediaItem = {
     year: number
     rating: number
     genre: string // id жанра из таблицы genres в Supabase (в БД — genre_id)
+    genreName: string // название жанра, приходит из базы вместе с записью
     favorite: boolean
 }
-export type MediaDraft = Omit<MediaItem, 'id'>
+export type MediaDraft = Omit<MediaItem, 'id' | 'genreName'>
+
 
 // Состояние загрузки личного списка из Supabase.
 export type ItemsLoad =
