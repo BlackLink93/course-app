@@ -333,3 +333,4 @@ Editor (`begin; delete from public.genres where id = 'drama'; rollback;`)
    «Запись не найдена».
 8. Удаление используемого жанра запрещено базой (RESTRICT).
 
+Коммит ЛР 7: 9e041ea 
