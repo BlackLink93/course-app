@@ -9,6 +9,7 @@ import { MediaDetailsPage } from './pages/MediaDetailsPage'
 import { NewMediaPage } from './pages/NewMediaPage'
 import { EditMediaPage } from './pages/EditMediaPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { SummaryPage } from './pages/SummaryPage'
 import {
     createMediaEntry,
     deleteMediaEntry,
@@ -116,6 +117,9 @@ export default function App() {
 
                 <Route element={<RequireAuth auth={auth} />}>
                     <Route path="media" element={<MediaPage />} />
+                    <Route path="summary" element={
+                        <SummaryPage items={items} load={itemsLoad} onRetry={retryItems} />
+                    } />
                     <Route path="media/new" element={<NewMediaPage onCreate={createItem} />} />
                     <Route path="media/:id" element={
                         <MediaDetailsPage items={items} load={itemsLoad}

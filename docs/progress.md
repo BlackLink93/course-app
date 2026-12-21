@@ -334,3 +334,61 @@ Editor (`begin; delete from public.genres where id = 'drama'; rollback;`)
 8. Удаление используемого жанра запрещено базой (RESTRICT).
 
 Коммит ЛР 7: 9e041ea 
+
+# ЛР 8. Node API и экран сводки
+
+Добавлен отдельный backend на Node.js, TypeScript и Express в папке `backend`
+со своими `package.json`, `package-lock.json` и `tsconfig.json`. Frontend и
+backend — два процесса: Vite на порту 5173, Express на порту 3000. Сайт
+отправляет на backend уже загруженный список записей и показывает сводку.
+Данные по-прежнему хранятся в Supabase; backend не читает базу, не получает
+токен и ничего не сохраняет.
+
+## Маршруты
+
+- `GET /api/health` — `200 { "status": "ok" }`.
+- `POST /api/summary/media` — принимает `{ items: [{ status, rating }] }`,
+  возвращает `{ data: { total, watched, averageRating } }`.
+- Другой вид сводки и неизвестный адрес — 404, неверные данные и JSON — 400,
+  тело больше 100 КБ — 413, непредвиденная ошибка — 500 без технических
+  деталей. Формат ошибки: `{ error: { code, message } }`.
+
+Подробное описание — `docs/api.md`.
+
+## Устройство backend
+
+- `src/index.ts` — Express, CORS (только адрес из `FRONTEND_ORIGIN`),
+  `express.json` с лимитом 100 КБ, маршруты, обработчик 404 и общий
+  обработчик ошибок.
+- `src/summary.ts` — чистая функция `calculateMediaSummary`: всего записей,
+  просмотрено, средняя оценка просмотренных (один знак после запятой, `null`,
+  если просмотренных нет).
+- `src/validation.ts` — `HttpError` и проверка тела `parseSummaryBody`:
+  объект, `items` — массив до 500 элементов, `status` из списка, `rating` —
+  целое от 1 до 10.
+- `src/summary.test.ts` — тесты на `node:test`.
+
+## Frontend
+
+- `VITE_API_BASE_URL` в `.env.example` и `.env.local`.
+- `src/services/summary.ts` — `getMediaSummary`: POST на backend, отправляет
+  только `status` и `rating`, при выключенном backend даёт понятную ошибку.
+- `src/pages/SummaryPage.tsx` и ссылка «Сводка» (`/summary`): состояния
+  «не рассчитана», «считаем», результат, ошибка; кнопка заблокирована на время
+  расчёта. При возврате на страницу результат сбрасывается.
+
+## Результаты проверки (21.12.2026)
+
+1. `npm run dev` в `backend` — `API: http://localhost:3000`;
+   `/api/health` — `{"status":"ok"}`; `/api/abc` — 404 «Маршрут не найден».
+2. Запросы из консоли браузера: правильные данные — 200
+   `{ total: 3, watched: 2, averageRating: 7.5 }`; неверные поля — 400
+   `VALIDATION_ERROR`; тело `{oops` — 400 `INVALID_JSON`;
+   `/api/summary/abc` — 404 «Вид сводки не найден».
+3. Страница «Сводка»: в Network запрос `POST /api/summary/media`, в теле только
+   `status` и `rating`, числа совпадают с каталогом.
+4. Статус записи изменён в каталоге: после возврата сводка не рассчитана,
+   новый расчёт показывает на одну просмотренную больше.
+5. Backend остановлен: сводка показывает «Сервер сводки недоступен…», каталог,
+   фильтры и изменение записей работают.
+6. `npm run typecheck` — без ошибок; `npm test` — 4 теста, все пройдены.

@@ -16,21 +16,29 @@
 
 ## Стек
 
-React, TypeScript, Vite, Supabase (PostgreSQL). Node.js 24.21.0.
-Позже будет добавлен backend на Node.js.
+Frontend: React, TypeScript, Vite, Supabase (PostgreSQL).
+Backend: Node.js, TypeScript, Express (папка `backend`, ЛР 8).
 
 ## Запуск
 
 1. Создайте проект Supabase и выполните в SQL Editor по порядку:
-   `supabase/migrations/202611082300_initial_schema.sql`,
-   `supabase/seed.sql`,
-   `supabase/migrations/202611082310_media_entries_owner_policies.sql`.
-    `supabase/migrations/202612141200_media_genre_link.sql`.
+      `supabase/migrations/202611082310_media_entries_owner_policies.sql`,
+   `supabase/migrations/202612141200_media_genre_link.sql`.
 2. В Authentication → URL Configuration добавьте адрес Vite
    (например `http://localhost:5173`) в Redirect URLs.
 3. Скопируйте `frontend/.env.example` в `frontend/.env.local` и укажите
-   URL проекта и publishable key.
-4. Из корня скачанного проекта:
+   URL проекта, publishable key и адрес backend.
+4. Запустите две программы в двух терминалах из корня проекта.
+
+Backend (порт 3000):
+
+```bash
+cd backend
+npm ci
+npm run dev
+```
+
+Frontend (порт 5173):
 
 ```bash
 cd frontend
@@ -38,18 +46,28 @@ npm ci
 npm run dev
 ```
 
+Проверка backend: `http://localhost:3000/api/health` возвращает `{"status":"ok"}`.
+
 ## Переменные окружения
 
 - `VITE_SUPABASE_URL` — URL проекта Supabase.
 - `VITE_SUPABASE_PUBLISHABLE_KEY` — publishable key.
+- `VITE_API_BASE_URL` — адрес backend, локально `http://localhost:3000`.
+
+Backend (необязательные, есть значения по умолчанию):
+
+- `PORT` — порт backend, по умолчанию `3000`.
+- `FRONTEND_ORIGIN` — адрес сайта для CORS, по умолчанию `http://localhost:5173`.
 
 Значения хранятся только в `frontend/.env.local`, который не попадает в Git.
 Secret key, service_role и пароль базы во frontend не используются.
 
 ## Проверка сборки
 
-Остановите dev через Ctrl+C. Выполните в frontend:
+Backend: в папке `backend` выполните `npm run typecheck`, `npm test`
+и `npm run build`, затем `npm start` запускает собранный сервер.
 
+Frontend: остановите dev через Ctrl+C. Выполните в `frontend`:
 ```bash
 npm run build
 npm run preview
@@ -66,8 +84,10 @@ npm run preview
 - `/media/:id` — подробности записи, удаление с подтверждением
 - `/media/new` — добавление записи
 - `/media/:id/edit` — редактирование записи
+- `/summary` — сводка: всего записей, просмотрено и средняя оценка;
+  считается на backend (`POST /api/summary/media`, описание в `docs/api.md`)
 
-Все адреса `/media` доступны только после входа.
+Все адреса `/media` и `/summary` доступны только после входа.
 
 ## Схема данных и доступ
 
@@ -92,7 +112,10 @@ SQL схемы и прав — в `supabase/migrations`, начальные жа
 
 Жанры — общий справочник: через интерфейс они не изменяются, а жанр,
 используемый в записях, база удалить не даёт (RESTRICT).
-Backend на Node.js появится в ЛР 8.
+Backend в ЛР 8 не обращается к Supabase и не проверяет пользователя:
+он считает сводку по записям, которые прислал сайт. Если backend остановлен,
+сводка показывает ошибку, а каталог продолжает работать через Supabase.
+Сводку по базе с проверкой пользователя backend получит в ЛР 9.
 
 ## Использование ИИ
 

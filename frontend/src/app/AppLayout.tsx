@@ -31,6 +31,7 @@ export function AppLayout({ auth }: { auth: AuthState }) {
                     <nav aria-label="Основная навигация">
                         <NavLink to="/media" end>Каталог</NavLink>
                         <NavLink to="/media/new">Добавить</NavLink>
+                        <NavLink to="/summary">Сводка</NavLink>
                     </nav>
                 )}
                 {auth.status === 'authenticated' && (
