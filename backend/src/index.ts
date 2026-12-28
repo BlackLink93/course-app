@@ -2,7 +2,7 @@ import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import cors from 'cors'
 import { requireUser } from './auth.js'
-import { frontendOrigin, port } from './config.js'
+import { frontendOrigin, host, port } from './config.js'
 import { createUserClient, insertMedia, loadMediaForSummary } from './database.js'
 import { calculateMediaSummary } from './summary.js'
 import { HttpError, parseCreateMedia, parseSummaryKind } from './validation.js'
@@ -75,4 +75,4 @@ app.use((error: unknown, _request: Request, response: Response, _next: NextFunct
     })
 })
 
-app.listen(port, () => console.log(`API: http://localhost:${port}`))
+app.listen(port, host, () => console.log(`API: ${host}:${port}`))
