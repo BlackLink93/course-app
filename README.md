@@ -14,10 +14,19 @@
 понравившееся в избранное. Записи хранятся в Supabase и видны только
 их владельцу.
 
+## Опубликованное приложение
+
+- Сайт: https://course-app-catalog.onrender.com
+- Backend: https://course-app-api-pi2w.onrender.com/api/health
+
+Бесплатный backend засыпает после 15 минут без запросов, первый запрос
+после этого может занять около минуты. Как устроена публикация —
+в `docs/deployment.md`.
+
 ## Стек
 
 Frontend: React, TypeScript, Vite, Supabase (PostgreSQL).
-Backend: Node.js, TypeScript, Express, supabase-js (папка `backend`, ЛР 8–9).
+Backend: Node.js, TypeScript, Express, supabase-js (папка `backend`, ЛР 8–10).
 
 ## Запуск
 
@@ -63,7 +72,8 @@ Backend (`backend/.env`):
 - `SUPABASE_URL` — URL проекта Supabase, обязательная.
 - `SUPABASE_PUBLISHABLE_KEY` — publishable key, обязательная.
 - `PORT` — порт backend, по умолчанию `3000`.
-- `FRONTEND_ORIGIN` — адрес сайта для CORS, по умолчанию `http://localhost:5173`.
+- `FRONTEND_ORIGIN` — точный адрес сайта для CORS, обязательная.
+- `HOST` — адрес, на котором слушает backend, по умолчанию `0.0.0.0`.
 
 Без обязательных переменных backend не запускается и пишет, какой не хватает.
 Значения хранятся только в `frontend/.env.local` и `backend/.env`, которые
@@ -123,6 +133,7 @@ SQL схемы и прав — в `supabase/migrations`, начальные жа
 Через backend идут создание записи и сводка. Чтение списка, изменение
 и удаление работают напрямую с Supabase под RLS. Если backend остановлен,
 создать запись и рассчитать сводку нельзя, остальное продолжает работать.
+Опубликованный backend размещён на бесплатном тарифе и засыпает без запросов.
 
 ## Использование ИИ
 

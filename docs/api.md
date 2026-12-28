@@ -1,8 +1,9 @@
-# API backend (ЛР 9)
+# API backend (ЛР 9–10)
 
 Backend — отдельная программа на Node.js, TypeScript и Express в папке `backend`.
 Адрес по умолчанию: `http://localhost:3000`. Настройки берутся из `backend/.env`
 (образец — `backend/.env.example`).
+Опубликованный адрес: `https://course-app-api-pi2w.onrender.com`.
 
 Успешный ответ всегда в виде `{ "data": ... }`, ошибка —
 `{ "error": { "code", "message", "fields" } }`. Поле `fields` необязательное:
