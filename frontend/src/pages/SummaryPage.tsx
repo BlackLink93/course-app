@@ -1,13 +1,9 @@
 import { useState } from 'react'
-import { ItemsStatus } from '../components/ItemsStatus'
 import { getMediaSummary } from '../services/summary'
-import type { MediaSummary } from '../services/summary'
-import type { ItemsLoad, MediaItem } from '../types/media'
+import type { MediaSummary, SummaryKind } from '../services/summary'
 
 type SummaryPageProps = {
-    items: MediaItem[]
-    load: ItemsLoad
-    onRetry: () => void
+    accessToken: string
 }
 
 // Состояние расчёта: ещё не считали, считаем, готово или ошибка.
@@ -17,14 +13,16 @@ type SummaryState =
     | { status: 'success'; data: MediaSummary }
     | { status: 'error'; message: string }
 
-export function SummaryPage({ items, load, onRetry }: SummaryPageProps) {
+export function SummaryPage({ accessToken }: SummaryPageProps) {
+    const [kind, setKind] = useState<SummaryKind>('all')
     const [summary, setSummary] = useState<SummaryState>({ status: 'idle' })
+    const pending = summary.status === 'pending'
 
     async function calculate() {
-        if (summary.status === 'pending') return
+        if (pending) return
         setSummary({ status: 'pending' })
         try {
-            const data = await getMediaSummary(items)
+            const data = await getMediaSummary(kind, accessToken)
             setSummary({ status: 'success', data })
         } catch (error: unknown) {
             setSummary({
@@ -35,22 +33,28 @@ export function SummaryPage({ items, load, onRetry }: SummaryPageProps) {
         }
     }
 
-    // Пока список записей не загружен из Supabase, считать нечего.
-    if (load.status !== 'success') {
-        return (
-            <section>
-                <h1>Сводка</h1>
-                <ItemsStatus load={load} onRetry={onRetry} />
-            </section>
-        )
+    // Выбран другой тип — прежние числа больше не подходят.
+    function changeKind(value: string) {
+        if (value === 'all' || value === 'movie' || value === 'series') {
+            setKind(value)
+            setSummary({ status: 'idle' })
+        }
     }
 
     return (
         <section>
             <h1>Сводка</h1>
-            <p>Сводку считает отдельный сервер по вашим записям.</p>
-            <button type="button" onClick={() => void calculate()}
-                disabled={summary.status === 'pending'}>
+            <p>Сводку считает сервер по вашим записям в базе.</p>
+
+            <label htmlFor="summary-kind">Что считать</label>
+            <select id="summary-kind" value={kind} disabled={pending}
+                onChange={(event) => changeKind(event.target.value)}>
+                <option value="all">Всё</option>
+                <option value="movie">Только фильмы</option>
+                <option value="series">Только сериалы</option>
+            </select>
+
+            <button type="button" onClick={() => void calculate()} disabled={pending}>
                 Рассчитать
             </button>
 
@@ -71,4 +75,4 @@ export function SummaryPage({ items, load, onRetry }: SummaryPageProps) {
             )}
         </section>
     )
-} 
+}

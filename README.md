@@ -17,18 +17,22 @@
 ## Стек
 
 Frontend: React, TypeScript, Vite, Supabase (PostgreSQL).
-Backend: Node.js, TypeScript, Express (папка `backend`, ЛР 8).
+Backend: Node.js, TypeScript, Express, supabase-js (папка `backend`, ЛР 8–9).
 
 ## Запуск
 
 1. Создайте проект Supabase и выполните в SQL Editor по порядку:
-      `supabase/migrations/202611082310_media_entries_owner_policies.sql`,
-   `supabase/migrations/202612141200_media_genre_link.sql`.
+   `supabase/migrations/202611082300_initial_schema.sql`,
+   `supabase/migrations/202611082310_media_entries_owner_policies.sql`,
+   `supabase/migrations/202612141200_media_genre_link.sql`,
+   затем `supabase/seed.sql`.
 2. В Authentication → URL Configuration добавьте адрес Vite
    (например `http://localhost:5173`) в Redirect URLs.
 3. Скопируйте `frontend/.env.example` в `frontend/.env.local` и укажите
    URL проекта, publishable key и адрес backend.
-4. Запустите две программы в двух терминалах из корня проекта.
+4. Скопируйте `backend/.env.example` в `backend/.env` и укажите те же
+   URL проекта и publishable key.
+5. Запустите две программы в двух терминалах из корня проекта.
 
 Backend (порт 3000):
 
@@ -54,13 +58,16 @@ npm run dev
 - `VITE_SUPABASE_PUBLISHABLE_KEY` — publishable key.
 - `VITE_API_BASE_URL` — адрес backend, локально `http://localhost:3000`.
 
-Backend (необязательные, есть значения по умолчанию):
+Backend (`backend/.env`):
 
+- `SUPABASE_URL` — URL проекта Supabase, обязательная.
+- `SUPABASE_PUBLISHABLE_KEY` — publishable key, обязательная.
 - `PORT` — порт backend, по умолчанию `3000`.
 - `FRONTEND_ORIGIN` — адрес сайта для CORS, по умолчанию `http://localhost:5173`.
 
-Значения хранятся только в `frontend/.env.local`, который не попадает в Git.
-Secret key, service_role и пароль базы во frontend не используются.
+Без обязательных переменных backend не запускается и пишет, какой не хватает.
+Значения хранятся только в `frontend/.env.local` и `backend/.env`, которые
+не попадают в Git. Secret key, service_role и пароль базы не используются.
 
 ## Проверка сборки
 
@@ -82,10 +89,11 @@ npm run preview
 - `/auth` — вход и регистрация
 - `/media` — список записей с поиском по названию, фильтрами по статусу и жанру
 - `/media/:id` — подробности записи, удаление с подтверждением
-- `/media/new` — добавление записи
+- `/media/new` — добавление записи через backend (`POST /api/media`)
 - `/media/:id/edit` — редактирование записи
 - `/summary` — сводка: всего записей, просмотрено и средняя оценка;
-  считается на backend (`POST /api/summary/media`, описание в `docs/api.md`)
+   считается на backend по базе (`GET /api/summary`), можно выбрать фильмы
+  или сериалы. Описание API — в `docs/api.md`
 
 Все адреса `/media` и `/summary` доступны только после входа.
 
@@ -112,10 +120,9 @@ SQL схемы и прав — в `supabase/migrations`, начальные жа
 
 Жанры — общий справочник: через интерфейс они не изменяются, а жанр,
 используемый в записях, база удалить не даёт (RESTRICT).
-Backend в ЛР 8 не обращается к Supabase и не проверяет пользователя:
-он считает сводку по записям, которые прислал сайт. Если backend остановлен,
-сводка показывает ошибку, а каталог продолжает работать через Supabase.
-Сводку по базе с проверкой пользователя backend получит в ЛР 9.
+Через backend идут создание записи и сводка. Чтение списка, изменение
+и удаление работают напрямую с Supabase под RLS. Если backend остановлен,
+создать запись и рассчитать сводку нельзя, остальное продолжает работать.
 
 ## Использование ИИ
 

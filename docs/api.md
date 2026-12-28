@@ -1,42 +1,83 @@
-# API backend (ЛР 8)
+# API backend (ЛР 9)
 
 Backend — отдельная программа на Node.js, TypeScript и Express в папке `backend`.
-Адрес по умолчанию: `http://localhost:3000`. Порт задаёт переменная `PORT`,
-адрес сайта для CORS — `FRONTEND_ORIGIN` (по умолчанию `http://localhost:5173`).
+Адрес по умолчанию: `http://localhost:3000`. Настройки берутся из `backend/.env`
+(образец — `backend/.env.example`).
 
-Успешный ответ всегда в виде `{ "data": ... }`, ошибка — `{ "error": { "code", "message" } }`.
+Успешный ответ всегда в виде `{ "data": ... }`, ошибка —
+`{ "error": { "code", "message", "fields" } }`. Поле `fields` необязательное:
+в нём пояснения к отдельным полям. Исключение — `/api/health`, он без `data`.
+
+## Токен
+
+Маршруты `/api/media` и `/api/summary` доступны только вошедшему пользователю.
+Сайт передаёт токен текущей сессии Supabase в заголовке:
+
+```
+Authorization: Bearer <access token>
+```
+
+Backend проверяет токен через Supabase (`getUser`) и обращается к базе
+от имени этого пользователя, поэтому действует RLS.
+
+```
+Нет токена     → 401 { "error": { "code": "UNAUTHORIZED", "message": "Требуется вход" } }
+Неверный токен → 401 { "error": { "code": "UNAUTHORIZED", "message": "Сессия недействительна" } }
+```
 
 ## GET /api/health
 
-Проверка, что сервер запущен. Ничего не принимает и ничего не меняет.
+Проверка, что сервер запущен. Токен не нужен.
 
 ```
 200 { "status": "ok" }
 ```
 
-## POST /api/summary/media
+## POST /api/media
 
-Сводка по присланным записям каталога. Сервер не читает Supabase,
-не получает токен и ничего не сохраняет: считает только то, что прислал сайт.
-Маршрут существует только в ЛР 8; в ЛР 9 его заменит сводка, которую сервер
-сам считает по базе данных.
+Создаёт запись каталога. Владелец — пользователь из токена.
 
-Тело (`Content-Type: application/json`), до 500 элементов, не больше 100 КБ:
+Тело (`Content-Type: application/json`), не больше 100 КБ:
 
 ```
-{ "items": [ { "status": "watched", "rating": 8 }, { "status": "planned", "rating": 5 } ] }
+{ "title": "Дюна", "description": "", "kind": "movie", "status": "planned",
+  "year": 2021, "rating": 8, "genre": "sci-fi", "favorite": false }
 ```
 
+- `title` — от 3 до 100 символов без пробелов по краям;
+- `description` — строка до 500 символов, может быть пустой;
+- `kind` — `movie` или `series`;
 - `status` — `planned`, `watching` или `watched`;
-- `rating` — целое число от 1 до 10.
+- `year` — целое число от 1888 до 2100;
+- `rating` — целое число от 1 до 10;
+- `genre` — id жанра из таблицы `genres`;
+- `favorite` — `true` или `false`.
 
-Ответы:
+Все поля обязательны. Другие поля, в том числе `owner_id`, не принимаются.
 
 ```
-200 { "data": { "total": 2, "watched": 1, "averageRating": 8 } }
-400 { "error": { "code": "VALIDATION_ERROR", "message": "Проверьте поля элементов" } }
+201 { "data": { "id": "...", "owner_id": "...", "title": "Дюна", ..., "genres": { "id": "sci-fi", "name": "..." } } }
+400 { "error": { "code": "VALIDATION_ERROR", "message": "Проверьте поля записи", "fields": { "rating": "Целое число от 1 до 10" } } }
 400 { "error": { "code": "INVALID_JSON", "message": "Тело запроса — некорректный JSON" } }
+409 { "error": { "code": "CONFLICT", "message": "Такая запись уже есть" } }
 413 { "error": { "code": "PAYLOAD_TOO_LARGE", "message": "Тело запроса больше 100 КБ" } }
+```
+
+409 возвращается, если база сообщит о нарушении уникальности. Сейчас названия
+могут повторяться, поэтому при обычной работе этот ответ не возникает.
+
+## GET /api/summary
+
+Сводка по записям пользователя. Сервер сам читает их из базы, частями
+по 500 строк, пока не прочитает все.
+
+- `/api/summary` — все записи;
+- `/api/summary?kind=movie` — только фильмы;
+- `/api/summary?kind=series` — только сериалы.
+
+```
+200 { "data": { "total": 4, "watched": 3, "averageRating": 7.3 } }
+400 { "error": { "code": "VALIDATION_ERROR", "message": "kind может быть только movie или series" } }
 ```
 
 - `total` — всего записей;
@@ -44,26 +85,11 @@ Backend — отдельная программа на Node.js, TypeScript и Ex
 - `averageRating` — средняя оценка просмотренных, округлённая до одного знака;
   `null`, если просмотренных нет.
 
-## Другие адреса
+Маршрут ЛР 8 `POST /api/summary/media` удалён.
+
+## Другие адреса и ошибки
 
 ```
-POST /api/summary/<другой вид>  → 404 { "error": { "code": "NOT_FOUND", "message": "Вид сводки не найден" } }
-Любой неизвестный маршрут       → 404 { "error": { "code": "NOT_FOUND", "message": "Маршрут не найден" } }
-Непредвиденная ошибка           → 500 { "error": { "code": "INTERNAL_ERROR", "message": "Ошибка сервера" } }
+Любой неизвестный маршрут → 404 { "error": { "code": "NOT_FOUND", "message": "Маршрут не найден" } }
+Непредвиденная ошибка     → 500 { "error": { "code": "INTERNAL_ERROR", "message": "Ошибка сервера" } }
 ```
-
-## Как проверить вручную
-
-Запустить сервер (`cd backend`, `npm run dev`) и сайт, открыть сайт, F12 → Console:
-
-```js
-await (await fetch('http://localhost:3000/api/summary/media', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ items: [{ status: 'watched', rating: 8 }, { status: 'planned', rating: 5 }] }),
-})).json()
-```
-
-Ожидается 200 с `{ total: 2, watched: 1, averageRating: 8 }`. Для 400 отправить
-`{ items: [{ status: 'abc', rating: 99 }] }` или тело `'{oops'`, для 404 — адрес
-`/api/summary/abc`.

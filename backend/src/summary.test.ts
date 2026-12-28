@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { calculateMediaSummary } from './summary.js'
-import { HttpError, parseSummaryBody } from './validation.js'
+import { HttpError, parseCreateMedia } from './validation.js'
 
 test('пустой список', () => {
     assert.deepEqual(calculateMediaSummary([]), {
@@ -27,10 +27,26 @@ test('нет просмотренных — средняя null', () => {
     assert.deepEqual(result, { total: 2, watched: 0, averageRating: null })
 })
 
-test('неверное тело — ошибка 400', () => {
+const correct = {
+    title: '  Дюна  ', description: '', kind: 'movie', status: 'planned',
+    year: 2021, rating: 8, genre: 'sci-fi', favorite: false,
+}
+
+test('правильная запись проходит, пробелы по краям обрезаются', () => {
+    assert.deepEqual(parseCreateMedia(correct), { ...correct, title: 'Дюна' })
+})
+
+test('неверная запись — ошибка 400', () => {
     const is400 = (error: unknown) => error instanceof HttpError && error.status === 400
-    assert.throws(() => parseSummaryBody(null), is400)
-    assert.throws(() => parseSummaryBody({ items: 'abc' }), is400)
-    assert.throws(() => parseSummaryBody({ items: [{ status: 'abc', rating: 5 }] }), is400)
-    assert.throws(() => parseSummaryBody({ items: [{ status: 'watched', rating: 11 }] }), is400)
+    assert.throws(() => parseCreateMedia(null), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, title: 'А' }), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, rating: 11 }), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, status: 'abc' }), is400)
+})
+
+test('чужой owner_id не принимается', () => {
+    assert.throws(
+        () => parseCreateMedia({ ...correct, owner_id: 'чужой' }),
+        (error: unknown) => error instanceof HttpError && error.fields?.owner_id !== undefined,
+    )
 })

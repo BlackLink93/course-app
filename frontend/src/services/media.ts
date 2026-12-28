@@ -1,5 +1,6 @@
 import type { MediaDraft, MediaItem } from '../types/media'
 import { supabase } from '../lib/supabase'
+import { apiFetch } from './api'
 
 // Параметры отбора списка. 'all' и пустая строка значат
 // «фильтр не выбран», в базу они не уходят.
@@ -92,16 +93,16 @@ export async function getMediaEntries(
     return data.map(fromRow)
 }
 
-export async function createMediaEntry(draft: MediaDraft): Promise<MediaItem> {
-    const { data, error } = await supabase
-        .from('media_entries')
-        .insert(toWrite(draft))
-        .select(mediaColumns)
-        .single()
-        .overrideTypes<MediaRow, { merge: false }>()
-
-    if (error) throw new Error(`Не удалось создать запись: ${error.message}`)
-    return fromRow(data)
+// Создание идёт через наш сервер: React → Node → Supabase.
+export async function createMediaEntry(
+    draft: MediaDraft,
+    accessToken: string,
+): Promise<MediaItem> {
+    const row = await apiFetch<MediaRow>('/api/media', accessToken, {
+        method: 'POST',
+        body: JSON.stringify(draft),
+    })
+    return fromRow(row)
 }
 
 export async function updateMediaEntry(id: string, draft: MediaDraft): Promise<void> {

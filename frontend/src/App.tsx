@@ -30,6 +30,7 @@ type ItemsResult =
 export default function App() {
     const auth = useAuth()
     const userId = auth.status === 'authenticated' ? auth.session.user.id : null
+    const accessToken = auth.status === 'authenticated' ? auth.session.access_token : ''
 
     const [attempt, setAttempt] = useState(0)
     const [result, setResult] = useState<ItemsResult | null>(null)
@@ -94,7 +95,7 @@ export default function App() {
     }
 
     async function createItem(draft: MediaDraft): Promise<string> {
-        const created = await createMediaEntry(draft)
+        const created = await createMediaEntry(draft, accessToken)
         await refreshItems()
         return created.id
     }
@@ -118,7 +119,7 @@ export default function App() {
                 <Route element={<RequireAuth auth={auth} />}>
                     <Route path="media" element={<MediaPage />} />
                     <Route path="summary" element={
-                        <SummaryPage items={items} load={itemsLoad} onRetry={retryItems} />
+                        <SummaryPage accessToken={accessToken} />
                     } />
                     <Route path="media/new" element={<NewMediaPage onCreate={createItem} />} />
                     <Route path="media/:id" element={
