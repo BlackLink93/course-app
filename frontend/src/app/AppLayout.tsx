@@ -103,8 +103,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <Link to="/media/new" className="button header-add" aria-label="Добавить запись (N)" title="Добавить запись (N)">
                         <Icon name="plus" />
                     </Link>
-                    <button type="button" className="button button-ghost" onClick={() => void handleSignOut()}>
-                        {isDemo ? 'Выйти из демо' : 'Выйти'}
+                    <button type="button" className="button button-ghost header-signout" onClick={() => void handleSignOut()}>
+                        Выйти
                     </button>
                 </div>
             </header>

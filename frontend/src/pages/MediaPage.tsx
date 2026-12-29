@@ -4,7 +4,7 @@ import { CollectionsDialog } from '../components/CollectionsDialog'
 import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
 import { MediaCard } from '../components/MediaCard'
-import { errorText, formatDate, kindLabels, plural, statusLabels } from '../lib/text'
+import { errorText, formatDate, kindLabels, plural, statusLabels, today } from '../lib/text'
 import { useStore } from '../store/context'
 import type { MediaItem, WatchStatus } from '../types/media'
 
@@ -119,7 +119,13 @@ export function MediaPage() {
         if (batchPending || selectedIds.length === 0) return
         setBatchPending(true)
         try {
-            await Promise.all(selectedIds.map((id) => update(id, { status: nextStatus })))
+            await Promise.all(selectedIds.map((id) => {
+                const entry = items.find((i) => i.id === id)
+                const patch = nextStatus === 'watched' && !entry?.watchedOn
+                    ? { status: nextStatus, watchedOn: today() }
+                    : { status: nextStatus }
+                return update(id, patch)
+            }))
             notify('success', `Статус обновлён (${selectedIds.length})`, statusLabels[nextStatus])
             exitSelection()
         } catch (err: unknown) {
@@ -329,9 +335,14 @@ export function MediaPage() {
                 ) : (
                     <div className="grid">
                         {visible.slice(0, limit).map((item) => (
-                            <div key={item.id} className={`card-wrap ${selectedSet.has(item.id) ? 'card-selected' : ''}`}>
+                            <div key={item.id}
+                                className={`card-wrap ${selectedSet.has(item.id) ? 'card-selected' : ''} ${selecting ? 'card-selecting' : ''}`}
+                                onClick={selecting ? (event) => {
+                                    event.preventDefault()
+                                    toggleSelect(item.id)
+                                } : undefined}>
                                 {selecting && (
-                                    <label className="card-check">
+                                    <label className="card-check" onClick={(event) => event.stopPropagation()}>
                                         <input type="checkbox" aria-label={`Выбрать «${item.title}»`}
                                             checked={selectedSet.has(item.id)}
                                             onChange={() => toggleSelect(item.id)} />

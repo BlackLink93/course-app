@@ -21,11 +21,9 @@ export function MediaDetailsPage() {
     const { items, genres, collections, update, remove, toggleCollectionItem, notify } = useStore()
     const navigate = useNavigate()
     const [dialog, setDialog] = useState<'none' | 'watched' | 'delete' | 'collections'>('none')
-    // Храним id, чтобы плееры и панели не остались открытыми при переходе на другой фильм.
+    // Храним id записи, для которой открыт плеер, чтобы при переходе на другой фильм он сам закрылся.
     const [trailerFor, setTrailerFor] = useState('')
     const [cinemaFor, setCinemaFor] = useState('')
-    const [providersFor, setProvidersFor] = useState('')
-    const [recsFor, setRecsFor] = useState('')
     const [pending, setPending] = useState(false)
     const item = items.find((media) => media.id === id)
 
@@ -38,6 +36,8 @@ export function MediaDetailsPage() {
         media.genreName,
         ...media.extraGenres.map((gid) => genreMap.get(gid) ?? gid),
     ]
+    const cinemaOpen = cinemaFor === media.id
+    const trailerOpen = trailerFor === media.id
 
     async function run(action: () => Promise<unknown>, done?: () => void) {
         setPending(true)
@@ -174,42 +174,26 @@ export function MediaDetailsPage() {
                                     </button>
                                 </>
                             )}
-                            {cinemaFor !== media.id && (
-                                <button type="button" className="button button-glass" onClick={() => { setTrailerFor(''); setCinemaFor(media.id) }}>
-                                    <Icon name="video" size={18} /> Кинозал
-                                </button>
-                            )}
-                            {trailerFor !== media.id && (
-                                <button type="button" className="button button-glass" onClick={() => { setCinemaFor(''); setTrailerFor(media.id) }}>
-                                    <Icon name="film" /> Трейлер
-                                </button>
-                            )}
-                            {providersFor !== media.id && (
-                                <button type="button" className="button button-glass" onClick={() => setProvidersFor(media.id)}>
-                                    <Icon name="play" size={16} /> Где смотреть
-                                </button>
-                            )}
-                            {recsFor !== media.id && (
-                                <button type="button" className="button button-glass" onClick={() => setRecsFor(media.id)}>
-                                    <Icon name="sparkles" size={18} /> Похожее
-                                </button>
-                            )}
+                            <button type="button" className="button button-glass" aria-pressed={cinemaOpen}
+                                onClick={() => { setTrailerFor(''); setCinemaFor(cinemaOpen ? '' : media.id) }}>
+                                <Icon name="video" size={18} /> {cinemaOpen ? 'Закрыть кинозал' : 'Кинозал'}
+                            </button>
+                            <button type="button" className="button button-glass" aria-pressed={trailerOpen}
+                                onClick={() => { setCinemaFor(''); setTrailerFor(trailerOpen ? '' : media.id) }}>
+                                <Icon name="film" /> {trailerOpen ? 'Закрыть трейлер' : 'Трейлер'}
+                            </button>
                             <FavoriteButton item={media} />
                         </div>
                     </div>
                 </div>
             </section>
 
-            {cinemaFor === media.id && (
-                <LocalCinemaPlayer key={media.id} item={media} onClose={() => setCinemaFor('')} />
+            {cinemaOpen && (
+                <LocalCinemaPlayer key={`cinema-${media.id}`} item={media} onClose={() => setCinemaFor('')} />
             )}
 
-            {trailerFor === media.id && (
-                <TrailerPlayer key={media.id} item={media} onClose={() => setTrailerFor('')} />
-            )}
-
-            {providersFor === media.id && (
-                <WatchProviders key={media.id} item={media} onClose={() => setProvidersFor('')} />
+            {trailerOpen && (
+                <TrailerPlayer key={`trailer-${media.id}`} item={media} onClose={() => setTrailerFor('')} />
             )}
 
             <section className="container section details-notes">
@@ -218,6 +202,8 @@ export function MediaDetailsPage() {
                 {!media.description && !media.note && (
                     <p className="hint">Здесь появятся описание и ваша заметка. Их можно добавить в редактировании.</p>
                 )}
+
+                <WatchProviders key={`providers-${media.id}`} item={media} />
 
                 <div className="details-collections">
                     <h2>Подборки</h2>
@@ -243,9 +229,7 @@ export function MediaDetailsPage() {
                 </div>
             </section>
 
-            {recsFor === media.id && (
-                <Recommendations key={media.id} item={media} onClose={() => setRecsFor('')} />
-            )}
+            <Recommendations key={`recs-${media.id}`} item={media} />
 
             {dialog === 'watched' && <WatchedDialog item={media} onClose={() => setDialog('none')} />}
             {dialog === 'collections' && <CollectionsDialog onClose={() => setDialog('none')} />}

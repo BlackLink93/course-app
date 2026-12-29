@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { useSlow } from '../hooks/useSlow'
 import { errorText, kindLabels } from '../lib/text'
 import { getCatalogDetails, getRecommendations, tmdbImage } from '../services/catalog'
@@ -6,9 +7,11 @@ import type { CatalogItem } from '../services/catalog'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 import { Icon } from './Icon'
+import { Poster } from './Poster'
 import { PosterArt } from './PosterArt'
 
-export function Recommendations({ item, onClose }: { item: MediaItem; onClose: () => void }) {
+// Постоянный блок «Похожие фильмы и сериалы» внизу страницы записи.
+export function Recommendations({ item }: { item: MediaItem }) {
     const { isDemo, items, genres, create, notify } = useStore()
     const [recs, setRecs] = useState<CatalogItem[] | null>(isDemo ? [] : null)
     const [error, setError] = useState('')
@@ -25,6 +28,15 @@ export function Recommendations({ item, onClose }: { item: MediaItem; onClose: (
             })
         return () => { active = false }
     }, [item.id, isDemo])
+
+    // В демо-режиме показываем похожие записи из демо-каталога по общим жанрам.
+    const demoSimilar = isDemo
+        ? items.filter((other) => {
+            if (other.id === item.id) return false
+            const myGenres = new Set([item.genre, ...item.extraGenres])
+            return myGenres.has(other.genre) || other.extraGenres.some((g) => myGenres.has(g))
+        }).slice(0, 4)
+        : []
 
     function alreadyInCatalog(choice: CatalogItem): boolean {
         const lower = choice.title.trim().toLowerCase()
@@ -79,21 +91,40 @@ export function Recommendations({ item, onClose }: { item: MediaItem; onClose: (
     return (
         <section className="container section recs" aria-label="Похожие фильмы и сериалы">
             <div className="section-head">
-                <h2>Похожее на «{item.title}»</h2>
-                <button type="button" className="button button-small button-ghost" onClick={onClose}>Скрыть</button>
+                <h2>Похожие фильмы и сериалы</h2>
             </div>
             {isDemo ? (
-                <p className="hint">
-                    Рекомендации из кинобазы TMDB доступны после входа в аккаунт.
-                </p>
+                demoSimilar.length > 0 ? (
+                    <div className="grid grid-4">
+                        {demoSimilar.map((other) => (
+                            <article key={other.id} className="rec-card">
+                                <Link to={`/media/${other.id}`} className="media-card-link">
+                                    <Poster item={other} />
+                                    <h3>{other.title}</h3>
+                                </Link>
+                                <p className="meta">
+                                    {[kindLabels[other.kind], other.year,
+                                        other.tmdbRating ? `★ ${other.tmdbRating}` : null].filter(Boolean).join(' · ')}
+                                </p>
+                            </article>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="hint">Рекомендации из кинобазы TMDB доступны после входа в аккаунт.</p>
+                )
             ) : error ? (
                 <p role="alert" className="hint">{error}</p>
             ) : recs === null ? (
-                <p role="status" className="hint">
-                    {slow ? 'Сервер просыпается, это займёт около минуты…' : 'Подбираем похожие фильмы…'}
-                </p>
+                <>
+                    <p role="status" className="hint" style={{ marginBottom: 14 }}>
+                        {slow ? 'Сервер просыпается, это займёт около минуты…' : 'Подбираем похожие фильмы…'}
+                    </p>
+                    <div className="grid grid-4" aria-hidden="true">
+                        {Array.from({ length: 4 }, (_, index) => <div key={index} className="skeleton" />)}
+                    </div>
+                </>
             ) : recs.length === 0 ? (
-                <p className="hint">В кинобазе не нашлось похожих рекомендаций для этой записи.</p>
+                <p className="hint">В кинобазе пока нет похожих рекомендаций для этой записи.</p>
             ) : (
                 <div className="grid grid-4">
                     {recs.map((choice) => {

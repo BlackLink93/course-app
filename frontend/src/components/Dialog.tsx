@@ -9,13 +9,23 @@ export function Dialog({ title, onClose, children }: DialogProps) {
 
     useEffect(() => {
         const dialog = ref.current
-        dialog?.showModal()
-        return () => dialog?.close()
+        if (!dialog || dialog.open) return
+        dialog.showModal()
+        return () => {
+            if (dialog.open) dialog.close()
+        }
     }, [])
 
     return (
         <dialog ref={ref} aria-label={title}
             onCancel={(event) => { event.preventDefault(); onClose() }}
+            onKeyDown={(event) => {
+                // В input[type="search"] Chrome перехватывает Esc для очистки поля — закрываем окно явно.
+                if (event.key === 'Escape') {
+                    event.preventDefault()
+                    onClose()
+                }
+            }}
             onClick={(event) => { if (event.target === ref.current) onClose() }}>
             <div className="dialog-body">
                 <h2>{title}</h2>

@@ -65,14 +65,14 @@ function Billboard({ items }: { items: MediaItem[] }) {
                     <WatchLink item={current} className="button-hot" compact />
                     <Link to={`/media/${current.id}`} className="button button-light">Подробнее</Link>
                     {items.length > 1 && (
-                        <>
+                        <span className="billboard-arrows">
                             <button type="button" className="round" aria-label="Предыдущий" onClick={() => move(-1)}>
                                 <Icon name="left" />
                             </button>
                             <button type="button" className="round" aria-label="Следующий" onClick={() => move(1)}>
                                 <Icon name="right" />
                             </button>
-                        </>
+                        </span>
                     )}
                 </div>
             </div>

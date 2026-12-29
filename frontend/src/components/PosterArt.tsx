@@ -270,7 +270,7 @@ export function PosterArt({ title, genre }: { title: string; genre: string }) {
     const colors = genreColors[genre] ?? fallbackColors
     const Scene = scenes[genre] ?? Stage
     const longestWord = Math.max(0, ...title.split(/\s+/).map((word) => word.length))
-    const size = title.length > 40 || longestWord > 12 ? 'small'
+    const size = title.length > 36 || longestWord >= 11 ? 'small'
         : title.length > 18 || longestWord > 8 ? 'medium' : 'large'
 
     return (

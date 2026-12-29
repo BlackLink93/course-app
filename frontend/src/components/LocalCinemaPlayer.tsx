@@ -51,7 +51,7 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
 
     useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl) }, [videoUrl])
     useEffect(() => () => { if (subUrl) URL.revokeObjectURL(subUrl) }, [subUrl])
-    useEffect(() => { sectionRef.current?.scrollIntoView({ block: 'center' }) }, [])
+    useEffect(() => { sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [])
 
     async function syncPosition(seconds: number) {
         if (item.kind !== 'movie' || !Number.isFinite(seconds) || seconds < 30) return
