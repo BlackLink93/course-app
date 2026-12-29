@@ -5,6 +5,7 @@ import { Dialog } from '../components/Dialog'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Icon } from '../components/Icon'
 import { Poster } from '../components/Poster'
+import { TrailerPlayer } from '../components/TrailerPlayer'
 import { WatchedDialog } from '../components/WatchedDialog'
 import { WatchLink } from '../components/WatchLink'
 import { errorText, formatDate, formatMinutes, getProgress, kindLabels, statusLabels } from '../lib/text'
@@ -16,6 +17,8 @@ export function MediaDetailsPage() {
     const { items, update, remove, notify } = useStore()
     const navigate = useNavigate()
     const [dialog, setDialog] = useState<'none' | 'watched' | 'delete'>('none')
+    // Храним id, чтобы трейлер не остался открытым у другого фильма.
+    const [trailerFor, setTrailerFor] = useState('')
     const [pending, setPending] = useState(false)
     const item = items.find((media) => media.id === id)
 
@@ -98,11 +101,20 @@ export function MediaDetailsPage() {
                                     <Icon name="star" /> {media.rating ? 'Изменить оценку' : 'Поставить оценку'}
                                 </button>
                             )}
+                            {trailerFor !== media.id && (
+                                <button type="button" className="button button-glass" onClick={() => setTrailerFor(media.id)}>
+                                    <Icon name="film" /> Трейлер
+                                </button>
+                            )}
                             <FavoriteButton item={media} />
                         </div>
                     </div>
                 </div>
             </section>
+
+            {trailerFor === media.id && (
+                <TrailerPlayer key={media.id} item={media} onClose={() => setTrailerFor('')} />
+            )}
 
             <section className="container section details-notes">
                 {media.description && <div><h2>О чём</h2><p>{media.description}</p></div>}

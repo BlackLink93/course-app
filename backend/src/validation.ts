@@ -124,13 +124,19 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     } as CreateMediaInput
 }
 
+const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+export function isUuid(value: unknown): value is string {
+    return typeof value === 'string' && uuidPattern.test(value)
+}
+
 export const maxPosterItems = 30
 
 // Записи, для которых нужно найти постер.
 export function parsePosterIds(value: unknown): string[] {
     const ids = (value as { ids?: unknown } | null)?.ids
     if (!Array.isArray(ids) || ids.length === 0 || ids.length > maxPosterItems ||
-        !ids.every((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id))) {
+        !ids.every(isUuid)) {
         throw new HttpError(400, 'VALIDATION_ERROR', `Нужно от 1 до ${maxPosterItems} записей`)
     }
     return ids

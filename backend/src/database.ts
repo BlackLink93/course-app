@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { authOptions, fetchWithTimeout } from './auth.js'
 import { publishableKey, supabaseUrl } from './config.js'
 import type { SummaryMedia } from './summary.js'
-import { findPoster } from './catalog.js'
+import { findPoster, findTrailer } from './catalog.js'
 import { HttpError, mediaKey } from './validation.js'
 import type { CreateMediaInput, SummaryKind } from './validation.js'
 
@@ -102,6 +102,18 @@ export async function fillPosters(supabase: SupabaseClient, ids: string[]) {
         }))
     }
     return found
+}
+
+// Трейлер для записи пользователя. Чужую запись база не покажет.
+export async function loadTrailer(supabase: SupabaseClient, id: string) {
+    const { data, error } = await supabase
+        .from('media_entries')
+        .select('title, release_year, kind, tmdb_poster')
+        .eq('id', id)
+        .maybeSingle()
+    if (error) throw new Error(`Не удалось прочитать запись: ${error.message}`)
+    if (!data) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    return findTrailer(data.title, data.release_year, data.kind, data.tmdb_poster)
 }
 
 // Восстанавливает записи из копии. То, что уже есть в каталоге, пропускает.

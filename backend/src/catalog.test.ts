@@ -5,7 +5,7 @@ process.env.SUPABASE_URL ??= 'http://localhost'
 process.env.SUPABASE_PUBLISHABLE_KEY ??= 'test'
 process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.TMDB_TOKEN = 'secret'
-const { findPoster, getCatalogDetails, pickMatch, searchCatalog, shorten } = await import('./catalog.js')
+const { findPoster, findTrailer, getCatalogDetails, pickMatch, pickTrailer, searchCatalog, shorten } = await import('./catalog.js')
 
 const item = {
     id: 1, kind: 'movie' as const, title: 'Дюна: Часть третья', originalTitle: 'Dune: Part Three',
@@ -17,7 +17,6 @@ test('постер подбирается только для того же фи
     assert.equal(pickMatch([item], 'Dune: Part Three', 2025)?.id, 1)
     assert.equal(pickMatch([item], 'Дюна', 2026), null)
     assert.equal(pickMatch([item], 'Дюна: Часть третья', 1984), null)
-    assert.equal(pickMatch([{ ...item, poster: null }], item.title, 2026), null)
     const older = { ...item, id: 2, year: 2025 }
     assert.equal(pickMatch([older, item], item.title, 2026)?.id, 1)
 })
@@ -62,4 +61,19 @@ test('ответы кинобазы разбираются, люди отбра�
     assert.deepEqual(details.seasons, { 1: 12 })
     assert.equal(await findPoster('ДЕКСТЕР', 2006, 'series'), '/d.jpg')
     await assert.rejects(getCatalogDetails('movie', 99), { status: 404 })
+
+    answers['/3/tv/7/videos'] = { results: [{ key: 'abcdefghijk', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru' }] }
+    assert.deepEqual(await findTrailer('Декстер', 2006, 'series', null), { key: 'abcdefghijk', russian: true })
+    // Название изменили, но постер тот же — фильм найден.
+    assert.ok(await findTrailer('Мой Декстер', 1990, 'series', '/d.jpg'))
+    assert.equal(await findTrailer('Другое', 2006, 'series', null), null)
+})
+
+test('трейлер: сначала русский, чужие площадки и странные ключи отбрасываются', () => {
+    const video = (key: string, type: string, iso_639_1: string, site = 'YouTube') => ({ key, type, iso_639_1, site })
+    assert.equal(pickTrailer([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en'),
+        video('trailer-ru', 'Trailer', 'ru')])?.key, 'trailer-ru')
+    assert.equal(pickTrailer([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en')])?.key, 'trailer-en')
+    assert.equal(pickTrailer([video('123456789', 'Trailer', 'ru', 'Vimeo'), video('a/../b?x=1', 'Trailer', 'ru'),
+        video('featurette', 'Featurette', 'ru')]), null)
 })

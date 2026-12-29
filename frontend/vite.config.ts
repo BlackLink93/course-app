@@ -3,8 +3,8 @@ import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 
 // Правила безопасности страницы (CSP). Браузер разрешит сайту обмениваться данными
-// только с нашим сервером и нашей базой, а картинки брать ещё из TMDB. Если на страницу попадёт чужой скрипт,
-// он не запустится, а отправить данные на другой адрес не получится.
+// только с нашим сервером и нашей базой, а картинки брать ещё из TMDB.
+// Из чужих окон разрешён только плеер YouTube. Если на страницу попадёт чужой скрипт, он не запустится, а отправить данные на другой адрес не получится.
 function contentSecurityPolicy(env: Record<string, string>): Plugin {
     return {
         name: 'content-security-policy',
@@ -19,6 +19,7 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
                 "font-src 'self'",
                 `img-src 'self' blob: ${supabase} https://image.tmdb.org`,
                 `connect-src ${supabase} ${api}`,
+                'frame-src https://www.youtube-nocookie.com',
                 "manifest-src 'self'",
                 "base-uri 'none'",
                 "form-action 'none'",

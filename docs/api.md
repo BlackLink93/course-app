@@ -100,6 +100,17 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 503 { "error": { "code": "CATALOG_DISABLED", "message": "Кинобаза не подключена" } }
 ```
 
+## GET /api/media/:id/trailer
+
+Трейлер к записи пользователя: ключ видео на YouTube. Сначала ищется русский.
+Если трейлера нет — `null`.
+
+```
+200 { "data": { "key": "abcdefghijk", "russian": true } }
+404 { "error": { "code": "NOT_FOUND", "message": "Запись не найдена" } }
+503 { "error": { "code": "CATALOG_DISABLED", "message": "Кинобаза не подключена" } }
+```
+
 ## GET /api/catalog?q=дюна
 
 Подсказки из кинобазы TMDB, до 6 вариантов. Запрос — от 2 до 150 символов.

@@ -132,7 +132,7 @@ function normalize(text: string): string {
 // Выбирает тот самый фильм. Лучше не найти ничего, чем поставить чужой постер.
 export function pickMatch(items: CatalogItem[], title: string, year: number): CatalogItem | null {
     const wanted = normalize(title)
-    const matches = items.filter((item) => item.poster && item.year !== null &&
+    const matches = items.filter((item) => item.year !== null &&
         Math.abs(item.year - year) <= 1 &&
         (normalize(item.title) === wanted || normalize(item.originalTitle) === wanted))
     return matches.find((item) => item.year === year) ?? matches[0] ?? null
@@ -141,5 +141,35 @@ export function pickMatch(items: CatalogItem[], title: string, year: number): Ca
 export async function findPoster(title: string, year: number, kind: Kind): Promise<string | null> {
     const { results } = await request<{ results: TmdbItem[] }>(
         kind === 'movie' ? '/search/movie' : '/search/tv', { query: title })
-    return pickMatch(results.map((item) => toItem(item, kind)), title, year)?.poster ?? null
+    const withPoster = results.map((item) => toItem(item, kind)).filter((item) => item.poster)
+    return pickMatch(withPoster, title, year)?.poster ?? null
+}
+
+type TmdbVideo = { key: string; site: string; type: string; iso_639_1?: string | null; official?: boolean }
+
+export type Trailer = { key: string; russian: boolean }
+
+// Сначала трейлер на русском, потом любой трейлер, потом короткий тизер.
+export function pickTrailer(videos: TmdbVideo[]): Trailer | null {
+    const score = (video: TmdbVideo) =>
+        (video.type === 'Trailer' ? 4 : 0) + (video.iso_639_1 === 'ru' ? 2 : 0) + (video.official ? 1 : 0)
+    const best = videos
+        .filter((video) => video.site === 'YouTube' && ['Trailer', 'Teaser'].includes(video.type) &&
+            /^[A-Za-z0-9_-]{6,20}$/.test(video.key))
+        .sort((a, b) => score(b) - score(a))[0]
+    return best ? { key: best.key, russian: best.iso_639_1 === 'ru' } : null
+}
+
+export async function findTrailer(
+    title: string, year: number, kind: Kind, poster: string | null,
+): Promise<Trailer | null> {
+    const type = kind === 'movie' ? 'movie' : 'tv'
+    const { results } = await request<{ results: TmdbItem[] }>(`/search/${type}`, { query: title })
+    const items = results.map((item) => toItem(item, kind))
+    // Тот же постер — точно тот же фильм. Иначе сверяем название и год.
+    const match = items.find((item) => poster && item.poster === poster) ?? pickMatch(items, title, year)
+    if (!match) return null
+    const videos = await request<{ results: TmdbVideo[] }>(`/${type}/${match.id}/videos`,
+        { include_video_language: 'ru,en,null' })
+    return pickTrailer(videos.results)
 }

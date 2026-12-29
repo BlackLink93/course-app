@@ -6,10 +6,10 @@ import helmet from 'helmet'
 import { requireUser } from './auth.js'
 import { findPoster, getCatalogDetails, searchCatalog } from './catalog.js'
 import { frontendOrigin, tmdbToken } from './config.js'
-import { createUserClient, fillPosters, importMedia, insertMedia, loadMediaForSummary } from './database.js'
+import { createUserClient, fillPosters, importMedia, insertMedia, loadMediaForSummary, loadTrailer } from './database.js'
 import { calculateMediaSummary } from './summary.js'
 import {
-    HttpError, parseCreateMedia, parseImport, parsePosterIds, parseSearch, parseSummaryKind,
+    HttpError, isUuid, parseCreateMedia, parseImport, parsePosterIds, parseSearch, parseSummaryKind,
 } from './validation.js'
 
 export const app = express()
@@ -108,6 +108,14 @@ app.post('/api/media/posters', requireUser, userLimit, smallJson, async (request
     const { token } = response.locals.auth
     const data = await fillPosters(createUserClient(token), ids)
     response.status(200).json({ data })
+})
+
+// Трейлер к записи. Если не нашёлся — null.
+app.get('/api/media/:id/trailer', requireUser, userLimit, async (request, response) => {
+    const { id } = request.params
+    if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    const { token } = response.locals.auth
+    response.status(200).json({ data: await loadTrailer(createUserClient(token), id) })
 })
 
 // Любой другой адрес — 404.

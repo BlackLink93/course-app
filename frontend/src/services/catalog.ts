@@ -42,6 +42,12 @@ export async function findPosters(ids: string[], accessToken: string): Promise<n
     return found
 }
 
+export type Trailer = { key: string; russian: boolean }
+
+export function getTrailer(id: string, accessToken: string): Promise<Trailer | null> {
+    return apiFetch(`/api/media/${id}/trailer`, accessToken)
+}
+
 export function tmdbImage(poster: string, size: 'w92' | 'w500'): string {
     return `https://image.tmdb.org/t/p/${size}${poster}`
 }
