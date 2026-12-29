@@ -5,6 +5,7 @@ import { CommandPalette } from '../components/CommandPalette'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { LoadGate } from '../components/LoadGate'
+import { ReturnWatchDialog } from '../components/ReturnWatchDialog'
 import { useTheme } from '../hooks/useTheme'
 import { supabase } from '../lib/supabase'
 import { useStore } from '../store/context'
@@ -115,6 +116,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 </div>
             </footer>
             {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+            <ReturnWatchDialog />
         </div>
     )
 }

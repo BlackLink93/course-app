@@ -3,6 +3,7 @@ import { errorText, formatMinutes } from '../lib/text'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 import { Icon } from './Icon'
+import { WatchedDialog } from './WatchedDialog'
 
 // Извлекает YouTube video id, если в watchUrl вставлена официальная ссылка YouTube.
 function extractYoutubeId(url: string | null): string | null {
@@ -37,6 +38,8 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
     const [file, setFile] = useState<File | null>(null)
     const [subUrl, setSubUrl] = useState<string | null>(null)
     const [savedMinute, setSavedMinute] = useState<number | null>(item.position)
+    const [almostDone, setAlmostDone] = useState(false)
+    const [showWatched, setShowWatched] = useState(false)
     const videoRef = useRef<HTMLVideoElement>(null)
     const sectionRef = useRef<HTMLElement>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -138,6 +141,12 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                     {videoUrl ? (
                         <video ref={videoRef} src={videoUrl} controls autoPlay
                             onLoadedMetadata={handleLoadedMetadata}
+                            onTimeUpdate={(event) => {
+                                const v = event.currentTarget
+                                if (!almostDone && v.duration > 60 && v.currentTime / v.duration >= 0.9) {
+                                    setAlmostDone(true)
+                                }
+                            }}
                             onPause={(event) => void syncPosition(event.currentTarget.currentTime)}>
                             {subUrl && <track kind="subtitles" src={subUrl} srcLang="ru" label="Субтитры" default />}
                         </video>
@@ -174,7 +183,17 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                         </div>
                     )}
                 </div>
+                {almostDone && item.status !== 'watched' && (
+                    <div className="cinema-done-bar">
+                        <span>Фильм подходит к концу — отметить как просмотренный?</span>
+                        <button type="button" className="button button-small button-hot"
+                            onClick={() => setShowWatched(true)}>
+                            <Icon name="check" size={16} /> Досмотрел и оценить
+                        </button>
+                    </div>
+                )}
             </div>
+            {showWatched && <WatchedDialog item={item} onClose={() => { setShowWatched(false); onClose() }} />}
         </section>
     )
 }

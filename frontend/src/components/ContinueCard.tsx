@@ -113,7 +113,7 @@ export function ProgressActions({ item }: { item: MediaItem }) {
 
     return (
         <div className="progress-actions">
-            <WatchLink url={item.watchUrl} className="button-small button-hot" />
+            <WatchLink item={item} className="button-small button-hot" compact />
             {item.kind === 'series' && !seasonDone && (
                 <button type="button" className="button button-small" disabled={pending}
                     onClick={() => void save({ season: item.season ?? 1, episode: episode + 1 }, 'Серия отмечена')}>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseExternalCsv } from './csvImport'
 import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
 import { formatMinutes, getProgress, plural } from './text'
+import { elapsedMinutes, estimateWatchedMinute, kinopoiskSearchUrl } from './watchSession'
 
 describe('text helpers', () => {
     it('declines Russian plurals properly', () => {
@@ -78,5 +79,22 @@ describe('calculateLocalStats', () => {
 
         const seriesOnly = calculateLocalStats(items, demoGenres, 'series')
         expect(seriesOnly.seriesMinutes).toBeGreaterThan(0)
+    })
+})
+
+describe('watchSession', () => {
+    it('builds an official Kinopoisk search URL', () => {
+        const url = kinopoiskSearchUrl('Интерстеллар', 2014)
+        expect(url.startsWith('https://www.kinopoisk.ru/index.php?')).toBe(true)
+        expect(decodeURIComponent(url)).toContain('Интерстеллар')
+        expect(url).toContain('2014')
+    })
+
+    it('estimates watched minute clamped to runtime', () => {
+        const startedAt = 1_000_000
+        const session = { mediaId: 'm1', title: 'Фильм', startedAt, initialPosition: 30 }
+        expect(elapsedMinutes(session, startedAt + 45 * 60_000)).toBe(45)
+        expect(estimateWatchedMinute(session, 120, startedAt + 45 * 60_000)).toBe(75)
+        expect(estimateWatchedMinute(session, 120, startedAt + 150 * 60_000)).toBe(120)
     })
 })

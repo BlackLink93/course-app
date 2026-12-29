@@ -137,7 +137,7 @@ export function MediaDetailsPage() {
                         )}
                         <div className="actions">
                             {media.status !== 'watching' && (
-                                <WatchLink url={media.watchUrl} className="button-light" />
+                                <WatchLink item={media} className="button-light" />
                             )}
                             {media.status === 'planned' && (
                                 <>
