@@ -7,12 +7,13 @@ import { requireUser } from './auth.js'
 import { findMatch, getCatalogDetails, searchCatalog } from './catalog.js'
 import { frontendOrigin, tmdbToken } from './config.js'
 import {
-    createUserClient, fillPosters, importMedia, insertMedia,
-    loadMediaForSummary, loadRecommendations, loadTrailer,
+    createUserClient, enrichMediaEntries, fillPosters, importMedia, insertMedia,
+    loadMediaForSummary, loadRecommendations, loadTrailer, loadWatchProviders,
 } from './database.js'
 import { calculateMediaSummary } from './summary.js'
 import {
-    HttpError, isUuid, parseCreateMedia, parseImport, parsePosterIds, parseSearch, parseSummaryKind,
+    HttpError, isUuid, parseCreateMedia, parseEnrichIds, parseImport,
+    parsePosterIds, parseSearch, parseSummaryKind, parseSummaryYear,
 } from './validation.js'
 
 export const app = express()
@@ -60,10 +61,11 @@ app.get('/api/health', (_request, response) => {
 // Сводка по базе: сервер сам читает записи пользователя.
 app.get('/api/summary', requireUser, userLimit, async (request, response) => {
     const kind = parseSummaryKind(request.query.kind)
+    const year = parseSummaryYear(request.query.year)
     const { token } = response.locals.auth
     const supabase = createUserClient(token)
     const items = await loadMediaForSummary(supabase, kind)
-    const data = calculateMediaSummary(items)
+    const data = calculateMediaSummary(items, year)
     response.status(200).json({ data })
 })
 
@@ -117,6 +119,14 @@ app.post('/api/media/posters', requireUser, userLimit, smallJson, async (request
     response.status(200).json({ data })
 })
 
+// Дозаполнение метаданных (режиссёр, актёры, рейтинг TMDB, длительность, постер, жанры).
+app.post('/api/media/enrich', requireUser, userLimit, smallJson, async (request, response) => {
+    const ids = parseEnrichIds(request.body)
+    const { token } = response.locals.auth
+    const data = await enrichMediaEntries(createUserClient(token), ids)
+    response.status(200).json({ data })
+})
+
 // Трейлер к записи. Если не нашёлся — null.
 app.get('/api/media/:id/trailer', requireUser, userLimit, async (request, response) => {
     const { id } = request.params
@@ -131,6 +141,14 @@ app.get('/api/media/:id/recommendations', requireUser, userLimit, async (request
     if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
     const { token } = response.locals.auth
     response.status(200).json({ data: await loadRecommendations(createUserClient(token), id) })
+})
+
+// Легальные площадки просмотра (TMDB / JustWatch).
+app.get('/api/media/:id/providers', requireUser, userLimit, async (request, response) => {
+    const { id } = request.params
+    if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    const { token } = response.locals.auth
+    response.status(200).json({ data: await loadWatchProviders(createUserClient(token), id) })
 })
 
 // Любой другой адрес — 404.

@@ -44,7 +44,9 @@ test('без токена — 401 на всех личных маршрутах'
         ['GET', '/api/summary'],
         ['POST', '/api/media'],
         ['POST', '/api/media/import'],
+        ['POST', '/api/media/enrich'],
         ['GET', '/api/media/00000000-0000-0000-0000-000000000001/recommendations'],
+        ['GET', '/api/media/00000000-0000-0000-0000-000000000001/providers'],
     ]
     for (const [method, path] of routes) {
         const response = await fetch(base + path, { method })

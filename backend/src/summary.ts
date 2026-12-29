@@ -5,6 +5,7 @@ export type SummaryMedia = {
     kind: 'movie' | 'series'
     status: 'planned' | 'watching' | 'watched' | 'dropped'
     rating: number | null
+    tmdb_rating?: number | null
     favorite: boolean
     runtime_min: number | null
     watched_on: string | null
@@ -13,6 +14,14 @@ export type SummaryMedia = {
     rewatch_count?: number
     genres: { id: string; name: string } | null
     media_entry_genres?: { genres: { id: string; name: string } | null }[]
+}
+
+export type TmdbComparisonItem = {
+    id: string
+    title: string
+    rating: number
+    tmdbRating: number
+    diff: number
 }
 
 // Результат расчёта.
@@ -35,9 +44,19 @@ export type MediaSummary = {
     // Сколько раз поставлена каждая оценка: ratings[0] — единицы, ratings[9] — десятки.
     ratings: number[]
     genres: { id: string; name: string; watched: number; averageRating: number | null }[]
-    // Просмотры по месяцам, ключ вида 2026-12.
+    // Просмотры по месяцам (2026-12) и по дням (2026-12-29) для тепловой карты.
     months: Record<string, number>
+    days: Record<string, number>
+    // Доступные годы с датами просмотра (по убыванию).
+    years: number[]
     best: { id: string; title: string; rating: number }[]
+    // Сравнение личных оценок с рейтингом TMDB.
+    vsTmdb: {
+        count: number
+        avgDiff: number | null
+        higher: TmdbComparisonItem[]
+        lower: TmdbComparisonItem[]
+    }
 }
 
 function average(values: number[]): number | null {
@@ -46,7 +65,22 @@ function average(values: number[]): number | null {
     return Math.round((sum / values.length) * 10) / 10
 }
 
-export function calculateMediaSummary(items: SummaryMedia[]): MediaSummary {
+export function calculateMediaSummary(
+    allItems: SummaryMedia[],
+    year: number | null = null,
+): MediaSummary {
+    const yearSet = new Set<number>()
+    for (const item of allItems) {
+        if (item.status === 'watched' && item.watched_on && /^\d{4}-/.test(item.watched_on)) {
+            yearSet.add(Number(item.watched_on.slice(0, 4)))
+        }
+    }
+    const years = [...yearSet].sort((a, b) => b - a)
+
+    const items = year === null
+        ? allItems
+        : allItems.filter((item) => item.status === 'watched' && item.watched_on?.startsWith(`${year}-`))
+
     const watched = items.filter((item) => item.status === 'watched')
     const rated = watched.filter((item) => item.rating !== null) as
         (SummaryMedia & { rating: number })[]
@@ -55,6 +89,7 @@ export function calculateMediaSummary(items: SummaryMedia[]): MediaSummary {
     for (const item of rated) ratings[item.rating - 1] += 1
 
     const months: Record<string, number> = {}
+    const days: Record<string, number> = {}
     let watchedWithoutDate = 0
     for (const item of watched) {
         if (!item.watched_on) {
@@ -62,7 +97,9 @@ export function calculateMediaSummary(items: SummaryMedia[]): MediaSummary {
             continue
         }
         const month = item.watched_on.slice(0, 7)
+        const day = item.watched_on.slice(0, 10)
         months[month] = (months[month] ?? 0) + 1
+        days[day] = (days[day] ?? 0) + 1
     }
 
     const genres = new Map<string, { id: string; name: string; watched: number; ratings: number[] }>()
@@ -98,6 +135,15 @@ export function calculateMediaSummary(items: SummaryMedia[]): MediaSummary {
         }
     }
 
+    const compared: TmdbComparisonItem[] = []
+    for (const item of rated) {
+        const tmdb = item.tmdb_rating === null || item.tmdb_rating === undefined
+            ? null : Number(item.tmdb_rating)
+        if (tmdb === null || !Number.isFinite(tmdb) || tmdb <= 0) continue
+        const diff = Math.round((item.rating - tmdb) * 10) / 10
+        compared.push({ id: item.id, title: item.title, rating: item.rating, tmdbRating: tmdb, diff })
+    }
+
     return {
         total: items.length,
         watched: watched.length,
@@ -122,9 +168,21 @@ export function calculateMediaSummary(items: SummaryMedia[]): MediaSummary {
             }))
             .sort((a, b) => b.watched - a.watched || a.name.localeCompare(b.name, 'ru')),
         months,
+        days,
+        years,
         best: [...rated]
             .sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title, 'ru'))
             .slice(0, 5)
             .map(({ id, title, rating }) => ({ id, title, rating })),
+        vsTmdb: {
+            count: compared.length,
+            avgDiff: average(compared.map((entry) => entry.diff)),
+            higher: [...compared].filter((c) => c.diff > 0)
+                .sort((a, b) => b.diff - a.diff || a.title.localeCompare(b.title, 'ru'))
+                .slice(0, 3),
+            lower: [...compared].filter((c) => c.diff < 0)
+                .sort((a, b) => a.diff - b.diff || a.title.localeCompare(b.title, 'ru'))
+                .slice(0, 3),
+        },
     }
 }

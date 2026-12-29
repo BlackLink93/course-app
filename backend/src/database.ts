@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { authOptions, fetchWithTimeout } from './auth.js'
 import { publishableKey, supabaseUrl } from './config.js'
 import type { SummaryMedia } from './summary.js'
-import { findMatch, findPoster, findRecommendations, findTrailer } from './catalog.js'
+import { enrichFromCatalog, findMatch, findPoster, findRecommendations, findTrailer, findWatchProviders } from './catalog.js'
 import { HttpError, mediaKey } from './validation.js'
 import type { CreateMediaInput, SummaryKind } from './validation.js'
 
@@ -18,7 +18,7 @@ export function createUserClient(token: string): SupabaseClient {
 
 const pageSize = 500
 const summaryColumns =
-    'id, title, kind, status, rating, favorite, runtime_min, watched_on, episode, season_episodes, rewatch_count, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genres!media_entry_genres_genre_id_fkey(id, name))'
+    'id, title, kind, status, rating, tmdb_rating, favorite, runtime_min, watched_on, episode, season_episodes, rewatch_count, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genres!media_entry_genres_genre_id_fkey(id, name))'
 
 // Читает все записи пользователя частями по 500 строк.
 export async function loadMediaForSummary(
@@ -154,6 +154,95 @@ export async function loadRecommendations(supabase: SupabaseClient, id: string) 
         void supabase.from('media_entries').update({ tmdb_id: result.tmdbId }).eq('id', id)
     }
     return result.items
+}
+
+// Легальные онлайн-кинотеатры (TMDB / JustWatch) для записи пользователя.
+export async function loadWatchProviders(supabase: SupabaseClient, id: string) {
+    const { data, error } = await supabase
+        .from('media_entries')
+        .select('title, release_year, kind, tmdb_poster, tmdb_id')
+        .eq('id', id)
+        .maybeSingle()
+    if (error) throw new Error(`Не удалось прочитать запись: ${error.message}`)
+    if (!data) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    const result = await findWatchProviders(
+        data.title, data.release_year, data.kind, data.tmdb_poster, data.tmdb_id,
+    )
+    if (!data.tmdb_id && result.tmdbId) {
+        void supabase.from('media_entries').update({ tmdb_id: result.tmdbId }).eq('id', id)
+    }
+    return { region: result.region, link: result.link, providers: result.providers }
+}
+
+type EnrichRow = {
+    id: string
+    title: string
+    release_year: number
+    kind: 'movie' | 'series'
+    tmdb_id: number | null
+    tmdb_poster: string | null
+    original_title: string
+    tmdb_rating: number | null
+    director: string
+    cast_names: string
+    runtime_min: number | null
+    description: string
+    genre_id: string
+    media_entry_genres?: { genre_id: string }[]
+}
+
+// Дозаполняет недостающие метаданные из TMDB, не перезаписывая заполненные пользователем поля.
+export async function enrichMediaEntries(supabase: SupabaseClient, ids: string[]) {
+    const { data, error } = await supabase
+        .from('media_entries')
+        .select('id, title, release_year, kind, tmdb_id, tmdb_poster, original_title, tmdb_rating, director, cast_names, runtime_min, description, genre_id, media_entry_genres(genre_id)')
+        .in('id', ids)
+        .overrideTypes<EnrichRow[], { merge: false }>()
+    if (error) throw new Error(`Не удалось прочитать записи: ${error.message}`)
+
+    let updated = 0
+    for (let from = 0; from < data.length; from += 4) {
+        await Promise.all(data.slice(from, from + 4).map(async (row) => {
+            const details = await enrichFromCatalog(
+                row.title, row.release_year, row.kind, row.tmdb_poster, row.tmdb_id,
+            )
+            if (!details) return
+
+            const patch: Record<string, unknown> = {}
+            if (!row.tmdb_id) patch.tmdb_id = details.id
+            if (!row.tmdb_poster && details.poster) patch.tmdb_poster = details.poster
+            if (!row.original_title && details.originalTitle) {
+                patch.original_title = details.originalTitle.slice(0, 150)
+            }
+            if (row.tmdb_rating === null && details.tmdbRating !== null) {
+                patch.tmdb_rating = details.tmdbRating
+            }
+            if (!row.director && details.director) patch.director = details.director
+            if (!row.cast_names && details.cast) patch.cast_names = details.cast
+            if (row.runtime_min === null && details.runtime !== null) patch.runtime_min = details.runtime
+            if (!row.description && details.description) patch.description = details.description
+
+            const existingExtra = new Set((row.media_entry_genres ?? []).map((g) => g.genre_id))
+            const toAdd = details.genres
+                .filter((gid) => gid !== row.genre_id && !existingExtra.has(gid))
+                .slice(0, Math.max(0, 5 - existingExtra.size))
+
+            if (Object.keys(patch).length === 0 && toAdd.length === 0) return
+
+            if (Object.keys(patch).length > 0) {
+                const { error: updateErr } = await supabase
+                    .from('media_entries').update(patch).eq('id', row.id)
+                if (updateErr) throw mapSupabaseError(updateErr)
+            }
+            if (toAdd.length > 0) {
+                await supabase
+                    .from('media_entry_genres')
+                    .insert(toAdd.map((genreId) => ({ media_id: row.id, genre_id: genreId })))
+            }
+            updated += 1
+        }))
+    }
+    return { updated, total: data.length }
 }
 
 // Восстанавливает записи из копии. То, что уже есть в каталоге, пропускает.

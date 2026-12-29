@@ -279,3 +279,86 @@ export async function findRecommendations(
     })
     return { items, tmdbId: id }
 }
+
+export type WatchProvider = {
+    id: number
+    name: string
+    logo: string | null
+    type: 'stream' | 'rent' | 'buy'
+}
+
+export type WatchProvidersResult = {
+    region: string
+    link: string | null
+    providers: WatchProvider[]
+    tmdbId: number | null
+}
+
+type TmdbProviderEntry = { provider_id: number; provider_name: string; logo_path?: string | null }
+type TmdbRegionProviders = {
+    link?: string
+    flatrate?: TmdbProviderEntry[]
+    free?: TmdbProviderEntry[]
+    rent?: TmdbProviderEntry[]
+    buy?: TmdbProviderEntry[]
+}
+
+const providersTtlMs = 6 * 60 * 60 * 1000
+
+// Легальные онлайн-кинотеатры из TMDB (данные JustWatch). Приоритет — регион RU.
+export async function findWatchProviders(
+    title: string, year: number, kind: Kind, poster: string | null, tmdbId: number | null = null,
+): Promise<WatchProvidersResult> {
+    const type = kind === 'movie' ? 'movie' : 'tv'
+    let id = tmdbId
+    if (!id) {
+        const match = await findMatch(title, year, kind, poster)
+        if (!match) return { region: 'RU', link: null, providers: [], tmdbId: null }
+        id = match.id
+    }
+    const data = await cached(`providers:${type}:${id}`, providersTtlMs, async () => {
+        const { results } = await request<{ results: Record<string, TmdbRegionProviders> }>(
+            `/${type}/${id}/watch/providers`,
+        )
+        const region = results.RU ? 'RU' : results.US ? 'US' : Object.keys(results)[0] ?? 'RU'
+        const bucket = results[region]
+        if (!bucket) return { region, link: null, providers: [] as WatchProvider[] }
+
+        const seen = new Set<number>()
+        const providers: WatchProvider[] = []
+        const push = (list: TmdbProviderEntry[] | undefined, offer: WatchProvider['type']) => {
+            for (const entry of list ?? []) {
+                if (seen.has(entry.provider_id)) continue
+                seen.add(entry.provider_id)
+                providers.push({
+                    id: entry.provider_id,
+                    name: entry.provider_name,
+                    logo: isPosterPath(entry.logo_path) ? entry.logo_path : null,
+                    type: offer,
+                })
+            }
+        }
+        push(bucket.free, 'stream')
+        push(bucket.flatrate, 'stream')
+        push(bucket.rent, 'rent')
+        push(bucket.buy, 'buy')
+
+        const safeLink = typeof bucket.link === 'string' && bucket.link.startsWith('https://')
+            ? bucket.link : null
+        return { region, link: safeLink, providers: providers.slice(0, 10) }
+    })
+    return { ...data, tmdbId: id }
+}
+
+// Находит фильм в TMDB и возвращает полные детали для дозаполнения старых записей.
+export async function enrichFromCatalog(
+    title: string, year: number, kind: Kind, poster: string | null, tmdbId: number | null = null,
+): Promise<CatalogDetails | null> {
+    let id = tmdbId
+    if (!id) {
+        const match = await findMatch(title, year, kind, poster)
+        if (!match) return null
+        id = match.id
+    }
+    return getCatalogDetails(kind, id).catch(() => null)
+}

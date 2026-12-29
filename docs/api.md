@@ -146,6 +146,24 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 503 { "error": { "code": "CATALOG_UNAVAILABLE", "message": "Кинобаза не отвечает. Попробуйте позже" } }
 ```
 
+## POST /api/media/enrich
+
+Дозаполняет недостающие метаданные из TMDB (`tmdb_id`, постер, оригинальное название,
+рейтинг TMDB, режиссёр, актёры, длительность, описание и дополнительные жанры):
+`{ "ids": ["..."] }`, от 1 до 15 записей. Заполненные пользователем поля не перезаписываются.
+
+```
+200 { "data": { "updated": 4, "total": 5 } }
+```
+
+## GET /api/media/:id/providers
+
+Легальные онлайн-кинотеатры из TMDB / JustWatch (приоритет региона `RU`).
+
+```
+200 { "data": { "region": "RU", "link": "https://www.themoviedb.org/...", "providers": [ ... ] } }
+```
+
 ## GET /api/summary
 
 Сводка по записям пользователя. Сервер сам читает их из базы, частями
@@ -153,7 +171,8 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 
 - `/api/summary` — все записи;
 - `/api/summary?kind=movie` — только фильмы;
-- `/api/summary?kind=series` — только сериалы.
+- `/api/summary?kind=series` — только сериалы;
+- `/api/summary?year=2026` — просмотры за конкретный год.
 
 ```
 200 { "data": { "total": 4, "watched": 3, "averageRating": 7.3, ... } }

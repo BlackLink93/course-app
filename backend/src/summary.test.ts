@@ -129,3 +129,23 @@ test('одинаковые записи узнаются без учёта ре�
     assert.equal(mediaKey(' ДЮНА ', 2021, 'movie'), mediaKey('Дюна', 2021, 'movie'))
     assert.notEqual(mediaKey('Дюна', 2021, 'movie'), mediaKey('Дюна', 1984, 'movie'))
 })
+
+test('фильтр по году, тепловая карта по дням и сравнение с TMDB', () => {
+    const list = [
+        media({ id: '1', title: 'А', rating: 10, tmdb_rating: 8.0, watched_on: '2026-05-10' }),
+        media({ id: '2', title: 'Б', rating: 6, tmdb_rating: 8.5, watched_on: '2026-05-10' }),
+        media({ id: '3', title: 'В', rating: 9, tmdb_rating: 7.5, watched_on: '2025-11-01' }),
+    ]
+    const all = calculateMediaSummary(list)
+    assert.deepEqual(all.years, [2026, 2025])
+    assert.equal(all.days['2026-05-10'], 2)
+    assert.equal(all.vsTmdb.count, 3)
+    assert.equal(all.vsTmdb.avgDiff, 0.3)
+    assert.equal(all.vsTmdb.higher[0].id, '1')
+    assert.equal(all.vsTmdb.lower[0].id, '2')
+
+    const only2026 = calculateMediaSummary(list, 2026)
+    assert.equal(only2026.watched, 2)
+    assert.deepEqual(only2026.years, [2026, 2025])
+    assert.equal(only2026.days['2025-11-01'], undefined)
+})

@@ -190,6 +190,7 @@ export function isUuid(value: unknown): value is string {
 }
 
 export const maxPosterItems = 30
+export const maxEnrichItems = 15
 
 // Записи, для которых нужно найти постер.
 export function parsePosterIds(value: unknown): string[] {
@@ -197,6 +198,16 @@ export function parsePosterIds(value: unknown): string[] {
     if (!Array.isArray(ids) || ids.length === 0 || ids.length > maxPosterItems ||
         !ids.every(isUuid)) {
         throw new HttpError(400, 'VALIDATION_ERROR', `Нужно от 1 до ${maxPosterItems} записей`)
+    }
+    return ids
+}
+
+// Записи, для которых нужно дозаполнить метаданные из TMDB.
+export function parseEnrichIds(value: unknown): string[] {
+    const ids = (value as { ids?: unknown } | null)?.ids
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > maxEnrichItems ||
+        !ids.every(isUuid)) {
+        throw new HttpError(400, 'VALIDATION_ERROR', `Нужно от 1 до ${maxEnrichItems} записей`)
     }
     return ids
 }
@@ -246,4 +257,14 @@ export function parseSummaryKind(value: unknown): SummaryKind {
     if (value === undefined) return 'all'
     if (value === 'movie' || value === 'series') return value
     throw new HttpError(400, 'VALIDATION_ERROR', 'kind может быть только movie или series')
+}
+
+// Проверяет ?year=... в адресе сводки. Не указан — за всё время.
+export function parseSummaryYear(value: unknown): number | null {
+    if (value === undefined || value === '') return null
+    if (typeof value === 'string' && /^\d{4}$/.test(value)) {
+        const year = Number(value)
+        if (year >= 2000 && year <= 2100) return year
+    }
+    throw new HttpError(400, 'VALIDATION_ERROR', 'year должен быть годом от 2000 до 2100')
 }
