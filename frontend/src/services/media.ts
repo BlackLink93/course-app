@@ -37,7 +37,7 @@ type MediaRow = {
 }
 
 const mediaColumns =
-    'id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres(id, name), media_entry_genres(genre_id)'
+    'id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
 
 // Поле сайта → столбец базы. Владельца здесь нет: его задаёт база.
 const columns: Partial<Record<keyof MediaPatch, keyof MediaRow>> = {

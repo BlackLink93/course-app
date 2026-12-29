@@ -18,7 +18,7 @@ export function createUserClient(token: string): SupabaseClient {
 
 const pageSize = 500
 const summaryColumns =
-    'id, title, kind, status, rating, favorite, runtime_min, watched_on, episode, season_episodes, rewatch_count, genres(id, name), media_entry_genres(genres(id, name))'
+    'id, title, kind, status, rating, favorite, runtime_min, watched_on, episode, season_episodes, rewatch_count, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genres!media_entry_genres_genre_id_fkey(id, name))'
 
 // Читает все записи пользователя частями по 500 строк.
 export async function loadMediaForSummary(
@@ -42,7 +42,7 @@ export async function loadMediaForSummary(
 }
 
 const mediaColumns =
-    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres(id, name), media_entry_genres(genre_id)'
+    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
 
 // Поля сайта → столбцы базы. Владелец — пользователь, которого проверил requireUser.
 function toRow(userId: string, input: CreateMediaInput) {
