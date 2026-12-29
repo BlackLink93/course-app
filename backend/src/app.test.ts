@@ -47,6 +47,7 @@ test('без токена — 401 на всех личных маршрутах'
         ['POST', '/api/media/enrich'],
         ['GET', '/api/media/00000000-0000-0000-0000-000000000001/recommendations'],
         ['GET', '/api/media/00000000-0000-0000-0000-000000000001/providers'],
+        ['GET', '/api/v1/stream-video?movie_id=00000000-0000-0000-0000-000000000001'],
     ]
     for (const [method, path] of routes) {
         const response = await fetch(base + path, { method })
@@ -58,6 +59,13 @@ test('неверный токен — 401', async () => {
     authStatus = 403
     assert.equal((await fetch(`${base}/api/summary`, { headers: token })).status, 401)
     authStatus = 200
+})
+
+test('stream-video без корректного movie_id — 400', async () => {
+    const response = await fetch(`${base}/api/v1/stream-video?movie_id=not-a-uuid`, { headers: token })
+    assert.equal(response.status, 400)
+    const body = await response.json() as { success: boolean }
+    assert.equal(body.success, false)
 })
 
 test('частые импорты останавливает ограничение', async () => {

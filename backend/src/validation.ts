@@ -43,6 +43,7 @@ export type CreateMediaInput = {
     episode: number | null
     seasonEpisodes: number | null
     watchUrl: string | null
+    streamUrl: string | null
     tmdbPoster: string | null
     tmdbId: number | null
     tmdbRating: number | null
@@ -54,7 +55,7 @@ export type CreateMediaInput = {
 const allowedFields = [
     'title', 'originalTitle', 'description', 'kind', 'status', 'year', 'rating',
     'genre', 'extraGenres', 'favorite', 'note', 'watchedOn', 'runtime', 'position',
-    'season', 'episode', 'seasonEpisodes', 'watchUrl', 'tmdbPoster',
+    'season', 'episode', 'seasonEpisodes', 'watchUrl', 'streamUrl', 'tmdbPoster',
     'tmdbId', 'tmdbRating', 'director', 'cast', 'rewatchCount',
 ]
 
@@ -74,6 +75,12 @@ function isDate(value: unknown): value is string {
 // Ссылка на фильм: только https, без пробелов, не длиннее 1000 символов.
 function isWatchUrl(value: unknown): value is string {
     return typeof value === 'string' && value.length <= 1000 &&
+        /^https:\/\/\S+$/.test(value) && URL.canParse(value)
+}
+
+// Ссылка на видеопоток (HLS .m3u8 / MP4): только https, без пробелов, до 2000 символов.
+function isStreamUrl(value: unknown): value is string {
+    return typeof value === 'string' && value.length <= 2000 &&
         /^https:\/\/\S+$/.test(value) && URL.canParse(value)
 }
 
@@ -136,6 +143,9 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     const watchUrl = body.watchUrl ?? null
     if (watchUrl !== null && !isWatchUrl(watchUrl)) fields.watchUrl = 'Ссылка должна начинаться с https://'
 
+    const streamUrl = body.streamUrl ?? null
+    if (streamUrl !== null && !isStreamUrl(streamUrl)) fields.streamUrl = 'Ссылка на поток должна начинаться с https://'
+
     const tmdbPoster = body.tmdbPoster ?? null
     if (tmdbPoster !== null && !isPosterPath(tmdbPoster)) fields.tmdbPoster = 'Неверный адрес постера'
 
@@ -179,7 +189,7 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     return {
         title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
         favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
-        watchUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
+        watchUrl, streamUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
     } as CreateMediaInput
 }
 

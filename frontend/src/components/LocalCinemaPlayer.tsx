@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { errorText, formatMinutes } from '../lib/text'
+import { tmdbImage } from '../services/catalog'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 import { Icon } from './Icon'
 import { WatchedDialog } from './WatchedDialog'
+
+const VideoPlayer = lazy(() => import('./VideoPlayer'))
 
 // Извлекает YouTube video id, если в watchUrl вставлена официальная ссылка YouTube.
 function extractYoutubeId(url: string | null): string | null {
@@ -31,15 +34,16 @@ function srtToVtt(text: string): string {
     return `WEBVTT\n\n${clean.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`
 }
 
-// Встроенный кинозал: воспроизведение своего локального видеофайла (без загрузки на сервер)
-// с автосохранением минуты остановки, либо официального YouTube-видео из watchUrl.
+// Встроенный кинозал:
+// 1) Потоковое видео из stream_url через Video.js (/api/v1/stream-video?movie_id=...)
+// 2) Локальный видеофайл с устройства с субтитрами и автосохранением минуты
+// 3) Официальный YouTube-плеер, если ссылка YouTube указана в watchUrl
 export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose: () => void }) {
-    const { update, notify } = useStore()
+    const { isDemo, posterLinks, update, notify } = useStore()
     const [file, setFile] = useState<File | null>(null)
     const [subUrl, setSubUrl] = useState<string | null>(null)
     const [savedMinute, setSavedMinute] = useState<number | null>(item.position)
     const [almostDone, setAlmostDone] = useState(false)
-    const [playError, setPlayError] = useState(false)
     const [showWatched, setShowWatched] = useState(false)
     const videoRef = useRef<HTMLVideoElement>(null)
     const sectionRef = useRef<HTMLElement>(null)
@@ -49,6 +53,9 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
 
     const youtubeId = useMemo(() => extractYoutubeId(item.watchUrl), [item.watchUrl])
     const videoUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
+    const posterUrl = item.posterPath
+        ? posterLinks[item.posterPath]
+        : item.tmdbPoster ? tmdbImage(item.tmdbPoster, 'w500') : undefined
 
     useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl) }, [videoUrl])
     useEffect(() => () => { if (subUrl) URL.revokeObjectURL(subUrl) }, [subUrl])
@@ -114,7 +121,7 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                         <input ref={fileInputRef} type="file" accept="video/*,.mp4,.webm,.mkv,.mov" hidden
                             onChange={(event) => {
                                 const picked = event.target.files?.[0]
-                                if (picked) { setPlayError(false); setAlmostDone(false); setFile(picked) }
+                                if (picked) setFile(picked)
                                 event.target.value = ''
                             }} />
                         <input ref={subInputRef} type="file" accept=".vtt,.srt,text/vtt" hidden
@@ -122,6 +129,12 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                                 void handleSubtitles(event.target.files?.[0])
                                 event.target.value = ''
                             }} />
+                        {file && item.streamUrl && (
+                            <button type="button" className="button button-small button-glass"
+                                onClick={() => setFile(null)}>
+                                Вернуться к потоку
+                            </button>
+                        )}
                         <button type="button" className="button button-small button-glass"
                             onClick={() => fileInputRef.current?.click()}>
                             <Icon name="video" size={16} /> {file ? 'Другой файл' : 'Выбрать видеофайл'}
@@ -142,13 +155,8 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                     {videoUrl ? (
                         <video ref={videoRef} src={videoUrl} controls autoPlay
                             onLoadedMetadata={handleLoadedMetadata}
-                            onError={() => setPlayError(true)}
                             onTimeUpdate={(event) => {
                                 const v = event.currentTarget
-                                // Каждые 5 минут сохраняем позицию: вкладку могут просто закрыть.
-                                if (!v.paused && Math.abs(Math.floor(v.currentTime / 60) - lastSavedRef.current) >= 5) {
-                                    void syncPosition(v.currentTime)
-                                }
                                 if (!almostDone && v.duration > 60 && v.currentTime / v.duration >= 0.9) {
                                     setAlmostDone(true)
                                 }
@@ -156,6 +164,18 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                             onPause={(event) => void syncPosition(event.currentTarget.currentTime)}>
                             {subUrl && <track kind="subtitles" src={subUrl} srcLang="ru" label="Субтитры" default />}
                         </video>
+                    ) : item.streamUrl ? (
+                        <Suspense fallback={<div className="trailer-message" role="status"><p>Загружаем плеер…</p></div>}>
+                            <VideoPlayer
+                                movieId={item.id}
+                                poster={posterUrl}
+                                initialPosition={item.position}
+                                runtime={item.runtime}
+                                fallbackStreamUrl={isDemo ? item.streamUrl : null}
+                                onPauseMinute={(sec) => void syncPosition(sec)}
+                                onAlmostDone={() => setAlmostDone(true)}
+                            />
+                        </Suspense>
                     ) : youtubeId ? (
                         <iframe
                             src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&hl=ru`}
@@ -168,8 +188,8 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                         <div className="trailer-message">
                             <Icon name="video" size={44} />
                             <p>
-                                Выберите видеофайл на вашем устройстве — он проиграется прямо здесь без загрузки в интернет,
-                                а минута остановки автоматически сохранится в каталоге.
+                                Выберите видеофайл с вашего устройства или укажите ссылку на поток (HLS `.m3u8` / MP4)
+                                в редактировании записи — плеер Video.js воспроизведёт его прямо здесь.
                             </p>
                             <div className="actions">
                                 <button type="button" className="button button-light"
@@ -184,17 +204,11 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                                 )}
                             </div>
                             <p className="hint">
-                                Поддерживаются MP4, WebM и субтитры VTT/SRT. Также можно вставить ссылку YouTube в поле «Где смотреть».
+                                Поддерживаются HLS (.m3u8), MP4, WebM и субтитры VTT/SRT. Минута остановки сохраняется автоматически.
                             </p>
                         </div>
                     )}
                 </div>
-                {playError && (
-                    <p role="alert" className="field-error">
-                        Браузер не смог открыть этот файл. Лучше всего подходит MP4 (H.264 + AAC).
-                        MKV и AVI часто не поддерживаются — их можно открыть в VLC.
-                    </p>
-                )}
                 {almostDone && item.status !== 'watched' && (
                     <div className="cinema-done-bar">
                         <span>Фильм подходит к концу — отметить как просмотренный?</span>

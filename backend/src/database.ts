@@ -43,7 +43,7 @@ export async function loadMediaForSummary(
 }
 
 const mediaColumns =
-    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
+    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, stream_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
 
 // Поля сайта → столбцы базы. Владелец — пользователь, которого проверил requireUser.
 function toRow(userId: string, input: CreateMediaInput) {
@@ -66,6 +66,7 @@ function toRow(userId: string, input: CreateMediaInput) {
         episode: input.episode,
         season_episodes: input.seasonEpisodes,
         watch_url: input.watchUrl,
+        stream_url: input.streamUrl,
         tmdb_poster: input.tmdbPoster,
         tmdb_id: input.tmdbId,
         tmdb_rating: input.tmdbRating,
@@ -331,6 +332,24 @@ export async function importMedia(supabase: SupabaseClient, userId: string, item
         }
     }
     return { created: fresh.length, skipped: items.length - fresh.length }
+}
+
+// Потоковый URL записи пользователя (RLS скрывает чужие записи).
+export async function loadMediaStream(supabase: SupabaseClient, id: string) {
+    const { data, error } = await supabase
+        .from('media_entries')
+        .select('stream_url')
+        .eq('id', id)
+        .maybeSingle()
+    if (error) throw new Error(`Не удалось прочитать поток: ${error.message}`)
+    const url = data?.stream_url ?? null
+    if (!url) return null
+
+    const clean = url.split('?')[0].toLowerCase()
+    const mimeType = clean.endsWith('.mp4') ? 'video/mp4'
+        : clean.endsWith('.webm') ? 'video/webm'
+            : 'application/x-mpegURL'
+    return { stream_url: url, mime_type: mimeType }
 }
 
 // Переводит коды ошибок базы в понятные ответы. Остальное станет 500.

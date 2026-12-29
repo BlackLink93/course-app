@@ -11,6 +11,7 @@ import {
     loadMediaForSummary, loadRecommendations, loadReleases, loadTrailer, loadWatchProviders,
 } from './database.js'
 import { calculateMediaSummary } from './summary.js'
+import { movieStreamRouter } from './routes/movieStream.js'
 import {
     HttpError, isUuid, parseCreateMedia, parseEnrichIds, parseImport,
     parsePosterIds, parseSearch, parseSummaryKind, parseSummaryYear,
@@ -57,6 +58,9 @@ const importJson = express.json({ limit: '3mb' })
 app.get('/api/health', (_request, response) => {
     response.status(200).json({ status: 'ok' })
 })
+
+// Потоковое воспроизведение видео (/api/v1/stream-video?movie_id=...).
+app.use('/api/v1', requireUser, userLimit, movieStreamRouter)
 
 // Сводка по базе: сервер сам читает записи пользователя.
 app.get('/api/summary', requireUser, userLimit, async (request, response) => {

@@ -174,6 +174,17 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 200 { "data": [ { "id": "<id записи>", "last": { "date": "2026-12-27", "season": 2, "episode": 4 }, "next": null } ] }
 ```
 
+## GET /api/v1/stream-video?movie_id=...
+
+Возвращает потоковый URL (`stream_url`, например HLS `.m3u8` или MP4) и `mime_type`
+для записи пользователя (под RLS). Используется плеером Video.js.
+
+```
+200 { "success": true, "video_playback": { "stream_url": "https://.../master.m3u8", "mime_type": "application/x-mpegURL" } }
+400 { "success": false, "message": "Требуется корректный movie_id." }
+404 { "success": false, "message": "Видео не найдено или URL потока отсутствует." }
+```
+
 ## GET /api/summary
 
 Сводка по записям пользователя. Сервер сам читает их из базы, частями

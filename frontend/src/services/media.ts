@@ -24,6 +24,7 @@ type MediaRow = {
     season_episodes: number | null
     poster_path: string | null
     watch_url: string | null
+    stream_url: string | null
     tmdb_poster: string | null
     tmdb_id: number | null
     tmdb_rating: number | null
@@ -37,7 +38,7 @@ type MediaRow = {
 }
 
 const mediaColumns =
-    'id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
+    'id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, stream_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
 
 // Поле сайта → столбец базы. Владельца здесь нет: его задаёт база.
 const columns: Partial<Record<keyof MediaPatch, keyof MediaRow>> = {
@@ -59,6 +60,7 @@ const columns: Partial<Record<keyof MediaPatch, keyof MediaRow>> = {
     seasonEpisodes: 'season_episodes',
     posterPath: 'poster_path',
     watchUrl: 'watch_url',
+    streamUrl: 'stream_url',
     tmdbPoster: 'tmdb_poster',
     tmdbId: 'tmdb_id',
     tmdbRating: 'tmdb_rating',
@@ -92,6 +94,7 @@ function fromRow(row: MediaRow): MediaItem {
         seasonEpisodes: row.season_episodes,
         posterPath: row.poster_path,
         watchUrl: row.watch_url,
+        streamUrl: row.stream_url ?? null,
         tmdbPoster: row.tmdb_poster,
         tmdbId: row.tmdb_id ?? null,
         tmdbRating: row.tmdb_rating === null || row.tmdb_rating === undefined ? null : Number(row.tmdb_rating),

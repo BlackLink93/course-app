@@ -18,7 +18,7 @@ export function EditMediaPage() {
     const {
         title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
         favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
-        watchUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
+        watchUrl, streamUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
     } = item
 
     async function handleSave(draft: MediaDraft, poster: PosterChange) {
@@ -42,7 +42,7 @@ export function EditMediaPage() {
                 initialValues={{
                     title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
                     favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
-                    watchUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
+                    watchUrl, streamUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
                 }}
                 onSave={handleSave} onCancel={() => navigate(-1)} />
         </section>

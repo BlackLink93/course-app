@@ -14,7 +14,7 @@ import { Poster } from './Poster'
 import { RatingPicker } from './RatingPicker'
 
 type NumberField = 'year' | 'runtime' | 'position' | 'season' | 'episode' | 'seasonEpisodes' | 'rewatchCount'
-type Field = NumberField | 'title' | 'genre' | 'watchUrl'
+type Field = NumberField | 'title' | 'genre' | 'watchUrl' | 'streamUrl'
 
 const limits: Record<NumberField, [number, number]> = {
     year: [minYear, maxYear],
@@ -27,10 +27,10 @@ const limits: Record<NumberField, [number, number]> = {
 }
 
 // Пусто — null, негодная ссылка — undefined. http:// заменяем на https://.
-function normalizeUrl(text: string): string | null | undefined {
+function normalizeUrl(text: string, maxLength = 1000): string | null | undefined {
     const value = text.trim().replace(/^http:\/\//i, 'https://').replace(/^https:\/\//i, 'https://')
     if (value === '') return null
-    const valid = value.length <= 1000 && /^https:\/\/[^\s/]+\.\S+$/.test(value) && URL.canParse(value)
+    const valid = value.length <= maxLength && /^https:\/\/[^\s/]+\.\S+$/.test(value) && URL.canParse(value)
     return valid ? value : undefined
 }
 
@@ -104,8 +104,10 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
         errors.episode = `Не больше числа серий в сезоне (${numbers.seasonEpisodes})`
     }
 
-    const watchUrl = normalizeUrl(draft.watchUrl ?? '')
+    const watchUrl = normalizeUrl(draft.watchUrl ?? '', 1000)
     if (watchUrl === undefined) errors.watchUrl = 'Скопируйте адрес страницы целиком, он начинается с https://'
+    const streamUrl = normalizeUrl(draft.streamUrl ?? '', 2000)
+    if (streamUrl === undefined) errors.streamUrl = 'Укажите прямую HTTPS-ссылку на поток (.m3u8 / .mp4)'
     const shown = submitted ? errors : {}
 
     const title = draft.title.trim().toLowerCase()
@@ -209,6 +211,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 cast: draft.cast.trim(),
                 extraGenres: draft.extraGenres.filter((id) => id !== draft.genre).slice(0, 5),
                 watchUrl: watchUrl ?? null,
+                streamUrl: streamUrl ?? null,
                 year: Number(numbers.year),
                 rating: watched || draft.status === 'dropped' ? draft.rating : null,
                 watchedOn: watched ? draft.watchedOn || null : null,
@@ -447,6 +450,16 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                         aria-invalid={shown.watchUrl ? true : undefined}
                         onChange={(event) => setDraft({ ...draft, watchUrl: event.target.value })} />
                     {shown.watchUrl && <span className="field-error">{shown.watchUrl}</span>}
+                </label>
+
+                <label className="field">
+                    Ссылка на видеопоток (HLS .m3u8 / MP4)
+                    <input id="media-streamUrl" type="url" inputMode="url" value={draft.streamUrl ?? ''}
+                        placeholder="https://example.com/stream/master.m3u8"
+                        aria-invalid={shown.streamUrl ? true : undefined}
+                        onChange={(event) => setDraft({ ...draft, streamUrl: event.target.value })} />
+                    {shown.streamUrl && <span className="field-error">{shown.streamUrl}</span>}
+                    <span className="hint">Если указать прямую ссылку на поток, фильм откроется в плеере Video.js прямо в «Кинозале».</span>
                 </label>
 
                 <label className="field">
