@@ -15,10 +15,11 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
             const policy = [
                 "default-src 'none'",
                 "script-src 'self'",
+                "worker-src 'self'",
                 "style-src 'self'",
                 "font-src 'self'",
                 `img-src 'self' blob: ${supabase} https://image.tmdb.org`,
-                `connect-src ${supabase} ${api}`,
+                `connect-src 'self' ${supabase} ${api}`,
                 'frame-src https://www.youtube-nocookie.com',
                 "manifest-src 'self'",
                 "base-uri 'none'",

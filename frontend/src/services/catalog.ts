@@ -9,31 +9,36 @@ export type CatalogItem = {
     originalTitle: string
     year: number | null
     poster: string | null
+    tmdbRating?: number | null
 }
 
 export type CatalogDetails = CatalogItem & {
     genre: string | null
+    genres: string[]
     description: string
     runtime: number | null
+    tmdbRating: number | null
+    director: string
+    cast: string
     seasons: Record<string, number>
 }
 
-export function searchCatalog(query: string, accessToken: string): Promise<CatalogItem[]> {
-    return apiFetch(`/api/catalog?${new URLSearchParams({ q: query })}`, accessToken)
+export function searchCatalog(query: string): Promise<CatalogItem[]> {
+    return apiFetch(`/api/catalog?${new URLSearchParams({ q: query })}`)
 }
 
-export function getCatalogDetails(item: CatalogItem, accessToken: string): Promise<CatalogDetails> {
-    return apiFetch(`/api/catalog/${item.kind}/${item.id}`, accessToken)
+export function getCatalogDetails(kind: MediaKind, id: number): Promise<CatalogDetails> {
+    return apiFetch(`/api/catalog/${kind}/${id}`)
 }
 
 // Сколько записей сервер обрабатывает за один запрос.
 const chunkSize = 30
 
 // Ищет постеры для записей без картинки, возвращает число найденных.
-export async function findPosters(ids: string[], accessToken: string): Promise<number> {
+export async function findPosters(ids: string[]): Promise<number> {
     let found = 0
     for (let from = 0; from < ids.length; from += chunkSize) {
-        const result = await apiFetch<Record<string, string>>('/api/media/posters', accessToken, {
+        const result = await apiFetch<Record<string, string>>('/api/media/posters', undefined, {
             method: 'POST',
             body: JSON.stringify({ ids: ids.slice(from, from + chunkSize) }),
         })
@@ -44,8 +49,12 @@ export async function findPosters(ids: string[], accessToken: string): Promise<n
 
 export type Trailer = { key: string; russian: boolean }
 
-export function getTrailer(id: string, accessToken: string): Promise<Trailer | null> {
-    return apiFetch(`/api/media/${id}/trailer`, accessToken)
+export function getTrailer(id: string): Promise<Trailer | null> {
+    return apiFetch(`/api/media/${id}/trailer`)
+}
+
+export function getRecommendations(id: string): Promise<CatalogItem[]> {
+    return apiFetch(`/api/media/${id}/recommendations`)
 }
 
 export function tmdbImage(poster: string, size: 'w92' | 'w500'): string {

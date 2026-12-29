@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useSlow } from '../hooks/useSlow'
+import { calculateLocalStats } from '../lib/demoData'
 import { errorText, formatMinutes, plural } from '../lib/text'
 import { getStats } from '../services/stats'
 import type { MediaStats, StatsKind } from '../services/stats'
@@ -37,26 +38,43 @@ function Columns({ values }: { values: { name: string; value: number }[] }) {
     )
 }
 
-function StatsView({ data }: { data: MediaStats }) {
+function StatsView({ data, kind }: { data: MediaStats; kind: StatsKind }) {
     const topGenre = Math.max(1, ...data.genres.map((genre) => genre.watched))
 
-    if (data.watched === 0) {
+    if (data.watched === 0 && data.seriesEpisodes === 0) {
         return (
             <div className="empty">
                 <h2>Пока считать нечего</h2>
-                <p>Отметьте первый просмотренный фильм, и здесь появятся цифры.</p>
+                <p>Отметьте первый просмотренный фильм или сериал, и здесь появятся цифры.</p>
             </div>
         )
     }
+
+    let timeFigure: string
+    let timeLabel: string
+    if (kind === 'movie') {
+        timeFigure = data.movieMinutes > 0 ? formatMinutes(data.movieMinutes) : '—'
+        timeLabel = 'за фильмами с указанной длительностью'
+    } else if (kind === 'series') {
+        timeFigure = data.seriesMinutes > 0
+            ? formatMinutes(data.seriesMinutes)
+            : data.seriesEpisodes > 0 ? plural(data.seriesEpisodes, 'серия', 'серии', 'серий') : '—'
+        timeLabel = data.seriesMinutes > 0
+            ? `за сериалами (${plural(data.seriesEpisodes, 'серия', 'серии', 'серий')})`
+            : 'просмотрено серий'
+    } else {
+        timeFigure = data.totalMinutes > 0 ? formatMinutes(data.totalMinutes) : '—'
+        timeLabel = data.seriesEpisodes > 0
+            ? `всего (${plural(data.seriesEpisodes, 'серия', 'серии', 'серий')})`
+            : 'за фильмами с указанной длительностью'
+    }
+
     return (
         <>
             <dl className="figures">
                 <div><dd>{data.watched}</dd><dt>просмотрено из {data.total}</dt></div>
                 <div><dd>{data.averageRating?.toLocaleString('ru-RU') ?? '—'}</dd><dt>средняя оценка</dt></div>
-                <div>
-                    <dd>{data.movieMinutes > 0 ? formatMinutes(data.movieMinutes) : '—'}</dd>
-                    <dt>за фильмами с указанной длительностью</dt>
-                </div>
+                <div><dd>{timeFigure}</dd><dt>{timeLabel}</dt></div>
                 <div><dd>{data.favorites}</dd><dt>в избранном</dt></div>
             </dl>
 
@@ -64,6 +82,11 @@ function StatsView({ data }: { data: MediaStats }) {
                 <section>
                     <h2>Просмотры за год</h2>
                     <Columns values={lastMonths().map(({ key, name }) => ({ name, value: data.months[key] ?? 0 }))} />
+                    {data.watchedWithoutDate > 0 && (
+                        <p className="hint" style={{ marginTop: 10 }}>
+                            У {plural(data.watchedWithoutDate, 'записи', 'записей', 'записей')} не указана дата просмотра — они не показаны на графике.
+                        </p>
+                    )}
                 </section>
                 <section>
                     <h2>Мои оценки</h2>
@@ -94,30 +117,40 @@ function StatsView({ data }: { data: MediaStats }) {
             </div>
             <p className="hint">
                 Сейчас смотрю: {data.watching}. В планах: {plural(data.planned, 'запись', 'записи', 'записей')}.
+                {data.dropped > 0 && ` Брошено: ${data.dropped}.`}
+                {data.rewatches > 0 && ` Пересмотров: ${data.rewatches}.`}
             </p>
         </>
     )
 }
 
 export function StatsPage() {
-    const { accessToken } = useStore()
+    const { isDemo, items, genres } = useStore()
     const [kind, setKind] = useState<StatsKind>('all')
     const [attempt, setAttempt] = useState(0)
     const [result, setResult] = useState<Result | null>(null)
     const key = `${kind}:${attempt}`
 
+    const demoData = useMemo(
+        () => isDemo ? calculateLocalStats(items, genres, kind) : null,
+        [isDemo, items, genres, kind],
+    )
+
     useEffect(() => {
+        if (isDemo) return
         const requestKey = `${kind}:${attempt}`
         let active = true
-        getStats(kind, accessToken)
+        getStats(kind)
             .then((data) => { if (active) setResult({ key: requestKey, status: 'success', data }) })
             .catch((error: unknown) => {
                 if (active) setResult({ key: requestKey, status: 'error', message: errorText(error, 'Не удалось посчитать.') })
             })
         return () => { active = false }
-    }, [kind, attempt, accessToken])
+    }, [kind, attempt, isDemo])
 
-    const current = result?.key === key ? result : null
+    const current = isDemo && demoData
+        ? { key, status: 'success' as const, data: demoData }
+        : result?.key === key ? result : null
     const slow = useSlow(current === null)
 
     return (
@@ -141,7 +174,7 @@ export function StatsPage() {
                     <button type="button" className="button" onClick={() => setAttempt(attempt + 1)}>Повторить</button>
                 </div>
             )}
-            {current?.status === 'success' && <StatsView data={current.data} />}
+            {current?.status === 'success' && <StatsView data={current.data} kind={kind} />}
         </section>
     )
 }

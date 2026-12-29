@@ -1,24 +1,27 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { CollectionsDialog } from '../components/CollectionsDialog'
 import { ProgressActions } from '../components/ContinueCard'
 import { Dialog } from '../components/Dialog'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Icon } from '../components/Icon'
 import { Poster } from '../components/Poster'
+import { Recommendations } from '../components/Recommendations'
 import { TrailerPlayer } from '../components/TrailerPlayer'
 import { WatchedDialog } from '../components/WatchedDialog'
 import { WatchLink } from '../components/WatchLink'
-import { errorText, formatDate, formatMinutes, getProgress, kindLabels, statusLabels } from '../lib/text'
+import { errorText, formatDate, formatMinutes, getProgress, kindLabels, plural, statusLabels, today } from '../lib/text'
 import { useStore } from '../store/context'
 import { MissingMedia } from './MissingMedia'
 
 export function MediaDetailsPage() {
     const { id } = useParams()
-    const { items, update, remove, notify } = useStore()
+    const { items, genres, collections, update, remove, toggleCollectionItem, notify } = useStore()
     const navigate = useNavigate()
-    const [dialog, setDialog] = useState<'none' | 'watched' | 'delete'>('none')
-    // Храним id, чтобы трейлер не остался открытым у другого фильма.
+    const [dialog, setDialog] = useState<'none' | 'watched' | 'delete' | 'collections'>('none')
+    // Храним id, чтобы трейлер и рекомендации не остались открытыми у другого фильма.
     const [trailerFor, setTrailerFor] = useState('')
+    const [recsFor, setRecsFor] = useState('')
     const [pending, setPending] = useState(false)
     const item = items.find((media) => media.id === id)
 
@@ -26,6 +29,11 @@ export function MediaDetailsPage() {
     if (!item) return <MissingMedia />
     const media = item
     const progress = getProgress(media)
+    const genreMap = new Map(genres.map((g) => [g.id, g.name]))
+    const allGenreNames = [
+        media.genreName,
+        ...media.extraGenres.map((gid) => genreMap.get(gid) ?? gid),
+    ]
 
     async function run(action: () => Promise<unknown>, done?: () => void) {
         setPending(true)
@@ -48,6 +56,26 @@ export function MediaDetailsPage() {
         }), () => notify('success', 'Приятного просмотра'))
     }
 
+    function drop() {
+        void run(() => update(media.id, { status: 'dropped' }),
+            () => notify('info', 'Перенесено в «Брошено»'))
+    }
+
+    function returnToPlanned() {
+        void run(() => update(media.id, { status: 'planned' }),
+            () => notify('success', 'Возвращено в планы'))
+    }
+
+    function logRewatch() {
+        const nextCount = media.rewatchCount + 1
+        void run(() => update(media.id, { rewatchCount: nextCount, watchedOn: today() }),
+            () => notify('success', 'Пересмотр отмечен', `Всего пересмотров: ${nextCount}`))
+    }
+
+    function toggleCol(collectionId: string, include: boolean) {
+        void run(() => toggleCollectionItem(collectionId, media.id, include))
+    }
+
     function confirmDelete() {
         void run(() => remove(media), () => {
             notify('success', 'Запись удалена', `«${media.title}»`)
@@ -61,13 +89,34 @@ export function MediaDetailsPage() {
                 <div className="container details">
                     <div className="details-poster"><Poster item={media} eager /></div>
                     <div className="details-text">
-                        <span className="badge">{statusLabels[media.status]}</span>
-                        <h1>{media.title}</h1>
+                        <div className="details-badges">
+                            <span className="badge">{statusLabels[media.status]}</span>
+                            {media.tmdbRating !== null && (
+                                <span className="badge badge-tmdb">TMDB ★ {media.tmdbRating.toLocaleString('ru-RU')}</span>
+                            )}
+                            {media.rewatchCount > 0 && (
+                                <span className="badge badge-rewatch">
+                                    Пересмотрено: {plural(media.rewatchCount, 'раз', 'раза', 'раз')}
+                                </span>
+                            )}
+                        </div>
+                        <div>
+                            <h1>{media.title}</h1>
+                            {media.originalTitle && media.originalTitle.toLowerCase() !== media.title.toLowerCase() && (
+                                <p className="original-title">{media.originalTitle}</p>
+                            )}
+                        </div>
                         <p>
-                            {[kindLabels[media.kind], media.year, media.genreName,
+                            {[kindLabels[media.kind], media.year, allGenreNames.join(', '),
                                 media.runtime && formatMinutes(media.runtime)].filter(Boolean).join(' · ')}
                         </p>
-                        {media.status === 'watched' && (
+                        {(media.director || media.cast) && (
+                            <p className="details-credits">
+                                {media.director && <span><b>Режиссёр:</b> {media.director}</span>}
+                                {media.cast && <span><b>В ролях:</b> {media.cast}</span>}
+                            </p>
+                        )}
+                        {(media.status === 'watched' || (media.status === 'dropped' && media.rating !== null)) && (
                             <p className="big-rating">
                                 {media.rating ? <><b>{media.rating}</b> из 10</> : 'Без оценки'}
                                 {media.watchedOn && <span>Просмотрено {formatDate(media.watchedOn)}</span>}
@@ -96,14 +145,39 @@ export function MediaDetailsPage() {
                                     </button>
                                 </>
                             )}
-                            {media.status === 'watched' && (
-                                <button type="button" className="button button-hot" onClick={() => setDialog('watched')}>
-                                    <Icon name="star" /> {media.rating ? 'Изменить оценку' : 'Поставить оценку'}
+                            {media.status === 'watching' && (
+                                <button type="button" className="button button-glass" disabled={pending} onClick={drop}>
+                                    Бросить
                                 </button>
+                            )}
+                            {media.status === 'dropped' && (
+                                <>
+                                    <button type="button" className="button button-hot" disabled={pending} onClick={returnToPlanned}>
+                                        Вернуть в планы
+                                    </button>
+                                    <button type="button" className="button button-glass" onClick={() => setDialog('watched')}>
+                                        <Icon name="check" /> Досмотрел
+                                    </button>
+                                </>
+                            )}
+                            {media.status === 'watched' && (
+                                <>
+                                    <button type="button" className="button button-hot" onClick={() => setDialog('watched')}>
+                                        <Icon name="star" /> {media.rating ? 'Изменить оценку' : 'Поставить оценку'}
+                                    </button>
+                                    <button type="button" className="button button-glass" disabled={pending} onClick={logRewatch}>
+                                        <Icon name="repeat" size={18} /> Пересмотрел
+                                    </button>
+                                </>
                             )}
                             {trailerFor !== media.id && (
                                 <button type="button" className="button button-glass" onClick={() => setTrailerFor(media.id)}>
                                     <Icon name="film" /> Трейлер
+                                </button>
+                            )}
+                            {recsFor !== media.id && (
+                                <button type="button" className="button button-glass" onClick={() => setRecsFor(media.id)}>
+                                    <Icon name="sparkles" size={18} /> Похожее
                                 </button>
                             )}
                             <FavoriteButton item={media} />
@@ -122,13 +196,37 @@ export function MediaDetailsPage() {
                 {!media.description && !media.note && (
                     <p className="hint">Здесь появятся описание и ваша заметка. Их можно добавить в редактировании.</p>
                 )}
+
+                <div className="details-collections">
+                    <h2>Подборки</h2>
+                    <div className="chips" role="group" aria-label="Добавить в подборки">
+                        {collections.map((col) => {
+                            const included = col.mediaIds.includes(media.id)
+                            return (
+                                <button key={col.id} type="button" aria-pressed={included} disabled={pending}
+                                    onClick={() => toggleCol(col.id, !included)}>
+                                    <Icon name="folder" size={16} /> {col.name}
+                                </button>
+                            )
+                        })}
+                        <button type="button" className="link" onClick={() => setDialog('collections')}>
+                            + Управление подборками
+                        </button>
+                    </div>
+                </div>
+
                 <div className="actions">
                     <Link to={`/media/${media.id}/edit`} className="button button-outline">Редактировать</Link>
                     <button type="button" className="button button-ghost" onClick={() => setDialog('delete')}>Удалить</button>
                 </div>
             </section>
 
+            {recsFor === media.id && (
+                <Recommendations key={media.id} item={media} onClose={() => setRecsFor('')} />
+            )}
+
             {dialog === 'watched' && <WatchedDialog item={media} onClose={() => setDialog('none')} />}
+            {dialog === 'collections' && <CollectionsDialog onClose={() => setDialog('none')} />}
             {dialog === 'delete' && (
                 <Dialog title={`Удалить «${media.title}»?`} onClose={() => setDialog('none')}>
                     <p>Запись, оценка, заметка и постер исчезнут навсегда.</p>

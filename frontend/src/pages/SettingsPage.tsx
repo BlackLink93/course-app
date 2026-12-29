@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
+import { Dialog } from '../components/Dialog'
 import { useSlow } from '../hooks/useSlow'
 import { useTheme } from '../hooks/useTheme'
 import { authErrorText, minPasswordLength } from '../lib/authErrors'
+import { parseExternalCsv } from '../lib/csvImport'
 import { supabase } from '../lib/supabase'
 import { errorText, plural, today } from '../lib/text'
 import { findPosters } from '../services/catalog'
@@ -12,8 +14,10 @@ import { useStore } from '../store/context'
 
 // Поля, которые попадают в резервную копию. Постеров и id в ней нет.
 const backupFields = [
-    'title', 'description', 'kind', 'status', 'year', 'rating', 'genre', 'favorite', 'note',
-    'watchedOn', 'runtime', 'position', 'season', 'episode', 'seasonEpisodes', 'watchUrl', 'tmdbPoster',
+    'title', 'originalTitle', 'description', 'kind', 'status', 'year', 'rating', 'genre',
+    'extraGenres', 'favorite', 'note', 'watchedOn', 'runtime', 'position', 'season',
+    'episode', 'seasonEpisodes', 'watchUrl', 'tmdbPoster', 'tmdbId', 'tmdbRating',
+    'director', 'cast', 'rewatchCount',
 ] as const
 
 const maxBackupBytes = 20 * 1024 * 1024
@@ -60,18 +64,20 @@ function PasswordForm() {
 }
 
 export function SettingsPage() {
-    const { items, email, accessToken, reload, notify } = useStore()
+    const { isDemo, items, genres, email, reload, create, clearAll, notify } = useStore()
     const { theme, setTheme } = useTheme()
     const [params] = useSearchParams()
     const [importing, setImporting] = useState(false)
     const [searching, setSearching] = useState(false)
+    const [confirmClear, setConfirmClear] = useState(false)
+    const [clearing, setClearing] = useState(false)
     const slow = useSlow(importing || searching)
     const withoutPoster = items.filter((item) => !item.posterPath && !item.tmdbPoster)
 
     function exportBackup() {
         const data = items.map((item) =>
             Object.fromEntries(backupFields.map((name) => [name, item[name]])))
-        const file = new Blob([JSON.stringify({ version: 1, items: data }, null, 2)], { type: 'application/json' })
+        const file = new Blob([JSON.stringify({ version: 2, items: data }, null, 2)], { type: 'application/json' })
         const link = document.createElement('a')
         link.href = URL.createObjectURL(file)
         link.download = `kinovecher-${today()}.json`
@@ -79,11 +85,39 @@ export function SettingsPage() {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000)
     }
 
+    async function importRecords(records: unknown[], label?: string) {
+        let created = 0
+        let skipped = 0
+        if (isDemo) {
+            for (const entry of records.slice(0, 100)) {
+                await create(entry as Parameters<typeof create>[0], null)
+                created += 1
+            }
+            notify('success', `${label ? `${label}: добавлено` : 'Добавлено'}: ${created}`)
+            return
+        }
+        try {
+            for (let from = 0; from < records.length; from += chunkSize) {
+                const result = await importMedia(records.slice(from, from + chunkSize))
+                created += result.created
+                skipped += result.skipped
+            }
+            notify(
+                'success',
+                `${label ? `${label}: добавлено` : 'Добавлено'}: ${created}`,
+                skipped > 0 ? `Уже были в каталоге: ${skipped}` : undefined,
+            )
+        } catch (error: unknown) {
+            const done = created > 0 ? ` До ошибки добавлено: ${created}.` : ''
+            notify('error', 'Импорт не завершён', errorText(error, 'Попробуйте ещё раз.') + done)
+        } finally {
+            if (created > 0) reload()
+        }
+    }
+
     async function importBackup(file: File | undefined) {
         if (!file || importing) return
         setImporting(true)
-        let created = 0
-        let skipped = 0
         try {
             if (file.size > maxBackupBytes) throw new Error('Файл слишком большой.')
             let content: { items?: unknown } | null
@@ -94,18 +128,26 @@ export function SettingsPage() {
             }
             const records = content?.items
             if (!Array.isArray(records) || records.length === 0) throw new Error('В файле нет записей.')
-            for (let from = 0; from < records.length; from += chunkSize) {
-                const result = await importMedia(records.slice(from, from + chunkSize), accessToken)
-                created += result.created
-                skipped += result.skipped
-            }
-            notify('success', `Добавлено: ${created}`, skipped > 0 ? `Уже были в каталоге: ${skipped}` : undefined)
+            await importRecords(records)
         } catch (error: unknown) {
-            const done = created > 0 ? ` До ошибки добавлено: ${created}.` : ''
-            notify('error', 'Копия не загружена', errorText(error, 'Попробуйте ещё раз.') + done)
+            notify('error', 'Копия не загружена', errorText(error, 'Попробуйте ещё раз.'))
         } finally {
             setImporting(false)
-            if (created > 0) reload()
+        }
+    }
+
+    async function importCsv(file: File | undefined) {
+        if (!file || importing) return
+        setImporting(true)
+        try {
+            if (file.size > maxBackupBytes) throw new Error('Файл слишком большой.')
+            const fallbackGenre = genres.find((g) => g.id === 'drama')?.id ?? genres[0]?.id ?? 'drama'
+            const { source, items: parsed } = parseExternalCsv(await file.text(), fallbackGenre)
+            await importRecords(parsed, source)
+        } catch (error: unknown) {
+            notify('error', 'CSV не загружен', errorText(error, 'Проверьте формат файла.'))
+        } finally {
+            setImporting(false)
         }
     }
 
@@ -113,7 +155,7 @@ export function SettingsPage() {
         setSearching(true)
         const total = withoutPoster.length
         try {
-            const found = await findPosters(withoutPoster.map((item) => item.id), accessToken)
+            const found = await findPosters(withoutPoster.map((item) => item.id))
             notify('success', `Найдено постеров: ${found}`,
                 found < total ? `Не нашлись: ${total - found}. Проверьте название и год` : undefined)
         } catch (error: unknown) {
@@ -125,6 +167,20 @@ export function SettingsPage() {
         }
     }
 
+    async function handleClearAll() {
+        if (clearing) return
+        setClearing(true)
+        try {
+            await clearAll()
+            setConfirmClear(false)
+            notify('success', 'Каталог очищен')
+        } catch (error: unknown) {
+            notify('error', 'Не удалось очистить каталог', errorText(error, 'Попробуйте ещё раз.'))
+        } finally {
+            setClearing(false)
+        }
+    }
+
     async function signOutEverywhere() {
         const { error } = await supabase.auth.signOut({ scope: 'global' })
         if (error) notify('error', 'Не удалось выйти', 'Попробуйте ещё раз.')
@@ -133,7 +189,7 @@ export function SettingsPage() {
     return (
         <section className="container section settings">
             <h1>Настройки</h1>
-            <p className="hint">Вы вошли как {email}</p>
+            <p className="hint">{isDemo ? 'Демо-режим (данные хранятся локально в браузере)' : `Вы вошли как ${email}`}</p>
 
             <section>
                 <h2>Оформление</h2>
@@ -147,11 +203,13 @@ export function SettingsPage() {
             <section>
                 <h2>Постеры</h2>
                 <p>
-                    {withoutPoster.length === 0
-                        ? 'У всех записей есть постер.'
-                        : `Без настоящего постера: ${plural(withoutPoster.length, 'запись', 'записи', 'записей')}. Сайт поищет их по названию и году.`}
+                    {isDemo
+                        ? 'В демо-режиме используются встроенные иллюстрации по жанрам. Поиск постеров в TMDB доступен после входа.'
+                        : withoutPoster.length === 0
+                            ? 'У всех записей есть постер.'
+                            : `Без настоящего постера: ${plural(withoutPoster.length, 'запись', 'записи', 'записей')}. Сайт поищет их по названию и году.`}
                 </p>
-                {withoutPoster.length > 0 && (
+                {!isDemo && withoutPoster.length > 0 && (
                     <button type="button" className="button button-outline" disabled={searching} onClick={() => void fillPosters()}>
                         {searching ? 'Ищем…' : 'Найти постеры'}
                     </button>
@@ -163,20 +221,28 @@ export function SettingsPage() {
             </section>
 
             <section>
-                <h2>Резервная копия</h2>
+                <h2>Резервная копия и импорт</h2>
                 <p>
-                    В файле будет {plural(items.length, 'запись', 'записи', 'записей')} с оценками и заметками, без загруженных вами картинок.
-                    При загрузке копии записи, которые уже есть в каталоге, не повторяются.
+                    В файле JSON будет {plural(items.length, 'запись', 'записи', 'записей')} с оценками, жанрами и заметками, без загруженных картинок.
+                    Также можно перенести оценки из <b>Кинопоиска</b>, <b>Letterboxd</b> или <b>IMDb</b> в формате CSV.
                 </p>
                 <div className="actions">
                     <button type="button" className="button button-outline" disabled={items.length === 0} onClick={exportBackup}>
-                        Скачать копию
+                        Скачать копию (JSON)
                     </button>
-                    <label className="button button-ghost">
-                        {importing ? 'Загружаем…' : 'Загрузить копию'}
+                    <label className="button button-outline">
+                        {importing ? 'Загружаем…' : 'Загрузить JSON'}
                         <input type="file" accept="application/json,.json" className="visually-hidden" disabled={importing}
                             onChange={(event) => {
                                 void importBackup(event.target.files?.[0])
+                                event.target.value = ''
+                            }} />
+                    </label>
+                    <label className="button button-outline">
+                        {importing ? 'Загружаем…' : 'Импорт CSV (Кинопоиск / IMDb / Letterboxd)'}
+                        <input type="file" accept=".csv,text/csv" className="visually-hidden" disabled={importing}
+                            onChange={(event) => {
+                                void importCsv(event.target.files?.[0])
                                 event.target.value = ''
                             }} />
                     </label>
@@ -184,15 +250,49 @@ export function SettingsPage() {
                 {slow && <p role="status" className="hint">Сервер просыпается, это может занять около минуты…</p>}
             </section>
 
+            {!isDemo && (
+                <section>
+                    <h2>Безопасность</h2>
+                    {params.has('reset') && <p>Вы перешли по ссылке из письма. Придумайте новый пароль.</p>}
+                    <PasswordForm />
+                    <p>Заходили с чужого устройства? Завершите все сеансы сразу, потом войдите заново.</p>
+                    <button type="button" className="button button-outline" onClick={() => void signOutEverywhere()}>
+                        Выйти на всех устройствах
+                    </button>
+                </section>
+            )}
+
             <section>
-                <h2>Безопасность</h2>
-                {params.has('reset') && <p>Вы перешли по ссылке из письма. Придумайте новый пароль.</p>}
-                <PasswordForm />
-                <p>Заходили с чужого устройства? Завершите все сеансы сразу, потом войдите заново.</p>
-                <button type="button" className="button button-outline" onClick={() => void signOutEverywhere()}>
-                    Выйти на всех устройствах
+                <h2>Данные каталога</h2>
+                {isDemo && (
+                    <button type="button" className="button button-outline" onClick={() => { reload(); notify('info', 'Демо-каталог восстановлен') }}>
+                        Восстановить исходный демо-каталог
+                    </button>
+                )}
+                <p className="hint">Удалит все фильмы, сериалы, подборки и загруженные постеры без возможности отмены.</p>
+                <button type="button" className="button button-danger" disabled={items.length === 0}
+                    onClick={() => setConfirmClear(true)}>
+                    Очистить каталог
                 </button>
             </section>
+
+            {confirmClear && (
+                <Dialog title="Очистить весь каталог?" onClose={() => setConfirmClear(false)}>
+                    <p>
+                        Будут удалены все {plural(items.length, 'запись', 'записи', 'записей')}, подборки и загруженные постеры.
+                        Советуем сначала скачать резервную копию.
+                    </p>
+                    <div className="actions">
+                        <button type="button" className="button button-danger" disabled={clearing}
+                            onClick={() => void handleClearAll()}>
+                            {clearing ? 'Удаляем…' : 'Да, очистить всё'}
+                        </button>
+                        <button type="button" className="button button-ghost" onClick={() => setConfirmClear(false)}>
+                            Отмена
+                        </button>
+                    </div>
+                </Dialog>
+            )}
         </section>
     )
 }

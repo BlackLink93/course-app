@@ -1,15 +1,17 @@
 import { createContext, useContext } from 'react'
 import type { Genre } from '../types/genre'
-import type { ItemsLoad, MediaDraft, MediaItem, MediaPatch } from '../types/media'
+import type { Collection, CollectionDraft, ItemsLoad, MediaDraft, MediaItem, MediaPatch } from '../types/media'
 
 export type ToastKind = 'success' | 'error' | 'info'
 
-// Всё, что нужно страницам после входа.
+// Всё, что нужно страницам после входа (или в демо-режиме).
 export type Store = {
     userId: string
     email: string
-    accessToken: string
+    isDemo: boolean
+    exitDemo?: () => void
     items: MediaItem[]
+    collections: Collection[]
     load: ItemsLoad
     genres: Genre[]
     posterLinks: Record<string, string>
@@ -19,6 +21,11 @@ export type Store = {
     // poster: Blob — новый файл, null — убрать.
     setPoster: (item: MediaItem, poster: Blob | null) => Promise<void>
     remove: (item: MediaItem) => Promise<void>
+    clearAll: () => Promise<void>
+    createCollection: (draft: CollectionDraft) => Promise<Collection>
+    updateCollection: (id: string, draft: CollectionDraft) => Promise<Collection>
+    deleteCollection: (id: string) => Promise<void>
+    toggleCollectionItem: (collectionId: string, mediaId: string, include: boolean) => Promise<void>
     notify: (kind: ToastKind, title: string, text?: string) => void
 }
 

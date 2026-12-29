@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Icon } from '../components/Icon'
 import { PosterArt } from '../components/PosterArt'
 import type { AuthState } from '../hooks/useAuth'
 import { authErrorText, minPasswordLength } from '../lib/authErrors'
 import { supabase } from '../lib/supabase'
+import { wakeServer } from '../services/api'
 
 type AuthMode = 'signIn' | 'signUp' | 'reset'
+type ErrorField = 'email' | 'password' | 'confirm' | 'form'
 
 const texts: Record<AuthMode, { title: string; button: string }> = {
     signIn: { title: 'Вход', button: 'Войти' },
@@ -15,6 +18,13 @@ const texts: Record<AuthMode, { title: string; button: string }> = {
 }
 
 const showcase = ['sci-fi', 'romance', 'detective', 'adventure', 'animation', 'horror']
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function parseMode(param: string | null): AuthMode {
+    if (param === 'signup') return 'signUp'
+    if (param === 'reset') return 'reset'
+    return 'signIn'
+}
 
 // Адрес, с которого пользователя перенаправили на вход (его передаёт RequireAuth).
 // Принимаем только страницы своего сайта: «//чужой-сайт» не пройдёт.
@@ -27,23 +37,48 @@ function getReturnPath(state: unknown): string {
     return '/'
 }
 
-export function AuthPage({ auth }: { auth: AuthState }) {
+type AuthPageProps = {
+    auth: AuthState
+    demo: boolean
+    onEnterDemo: () => void
+}
+
+export function AuthPage({ auth, demo, onEnterDemo }: AuthPageProps) {
     const location = useLocation()
-    const [mode, setMode] = useState<AuthMode>('signIn')
+    const navigate = useNavigate()
+    const [params, setParams] = useSearchParams()
+    const mode = parseMode(params.get('mode'))
+
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
+    const [confirm, setConfirm] = useState('')
+    const [showPassword, setShowPassword] = useState(false)
     const [pending, setPending] = useState(false)
     const [error, setError] = useState('')
+    const [errorField, setErrorField] = useState<ErrorField | null>(null)
     const [message, setMessage] = useState('')
 
-    if (auth.status === 'authenticated') {
+    // Будим бесплатный сервер Render заранее, пока пользователь вводит данные.
+    useEffect(wakeServer, [])
+
+    if (auth.status === 'authenticated' || demo) {
         return <Navigate to={getReturnPath(location.state)} replace />
     }
 
     function switchMode(next: AuthMode) {
-        setMode(next)
+        const nextParams = new URLSearchParams(params)
+        if (next === 'signIn') nextParams.delete('mode')
+        else nextParams.set('mode', next === 'signUp' ? 'signup' : 'reset')
+        setParams(nextParams)
         setError('')
+        setErrorField(null)
         setMessage('')
+        setConfirm('')
+    }
+
+    function fail(field: ErrorField, text: string) {
+        setErrorField(field)
+        setError(text)
     }
 
     async function send(address: string) {
@@ -61,7 +96,8 @@ export function AuthPage({ auth }: { auth: AuthState }) {
             if (!data.session) {
                 // Подтверждение email включено: сессии ещё нет.
                 setPassword('')
-                setMode('signIn')
+                setConfirm('')
+                switchMode('signIn')
                 setMessage('Проверьте почту и откройте ссылку из письма. Потом войдите здесь.')
             }
             return
@@ -78,24 +114,36 @@ export function AuthPage({ auth }: { auth: AuthState }) {
         event.preventDefault()
         if (pending) return
         const address = email.trim()
-        if (address === '') return setError('Укажите email.')
-        if (mode !== 'reset' && password === '') return setError('Укажите пароль.')
+        if (address === '') return fail('email', 'Укажите email.')
+        if (!emailPattern.test(address)) return fail('email', 'Проверьте формат email.')
+        if (mode !== 'reset' && password === '') return fail('password', 'Укажите пароль.')
         if (mode === 'signUp' && password.length < minPasswordLength) {
-            return setError(`Пароль должен быть не короче ${minPasswordLength} символов.`)
+            return fail('password', `Пароль должен быть не короче ${minPasswordLength} символов.`)
+        }
+        if (mode === 'signUp' && password !== confirm) {
+            return fail('confirm', 'Пароли не совпадают.')
         }
 
         setPending(true)
         setError('')
+        setErrorField(null)
         setMessage('')
         try {
             await send(address)
         } catch (error: unknown) {
             // Email не очищаем, чтобы пользователь мог исправить только пароль.
-            setError(authErrorText(error as Parameters<typeof authErrorText>[0]))
+            fail('form', authErrorText(error as Parameters<typeof authErrorText>[0]))
         } finally {
             setPending(false)
         }
     }
+
+    function openDemo() {
+        onEnterDemo()
+        navigate('/', { replace: true })
+    }
+
+    const errorId = error ? 'auth-error' : undefined
 
     return (
         <div className="auth">
@@ -105,23 +153,51 @@ export function AuthPage({ auth }: { auth: AuthState }) {
                 </div>
                 <p>Все фильмы вечера в одном месте</p>
             </div>
-            <section className="auth-form">
+            <main className="auth-form">
                 <p className="logo">КиноВечер</p>
                 <h1>{texts[mode].title}</h1>
+                {mode === 'reset' && (
+                    <p className="hint">
+                        Укажите email, на который зарегистрирован аккаунт — мы отправим ссылку для смены пароля.
+                    </p>
+                )}
                 {message && <p role="status" className="notice">{message}</p>}
                 <form onSubmit={(event) => void handleSubmit(event)} noValidate>
                     <label className="field">Email
-                        <input type="email" autoComplete="email" value={email}
+                        <input type="email" required autoComplete="email" value={email}
+                            aria-invalid={errorField === 'email' ? true : undefined}
+                            aria-describedby={errorField === 'email' ? errorId : undefined}
                             onChange={(event) => setEmail(event.target.value)} />
                     </label>
                     {mode !== 'reset' && (
                         <label className="field">Пароль
-                            <input type="password" value={password}
-                                autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
-                                onChange={(event) => setPassword(event.target.value)} />
+                            <div className="password-wrap">
+                                <input type={showPassword ? 'text' : 'password'} required value={password}
+                                    autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+                                    aria-invalid={errorField === 'password' ? true : undefined}
+                                    aria-describedby={errorField === 'password' ? errorId : mode === 'signUp' ? 'password-hint' : undefined}
+                                    onChange={(event) => setPassword(event.target.value)} />
+                                <button type="button" className="password-toggle"
+                                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                                    onClick={() => setShowPassword((value) => !value)}>
+                                    <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
+                                </button>
+                            </div>
+                            {mode === 'signUp' && (
+                                <span id="password-hint" className="hint">Не короче {minPasswordLength} символов</span>
+                            )}
                         </label>
                     )}
-                    {error && <p role="alert" className="field-error">{error}</p>}
+                    {mode === 'signUp' && (
+                        <label className="field">Повторите пароль
+                            <input type={showPassword ? 'text' : 'password'} required value={confirm}
+                                autoComplete="new-password"
+                                aria-invalid={errorField === 'confirm' ? true : undefined}
+                                aria-describedby={errorField === 'confirm' ? errorId : undefined}
+                                onChange={(event) => setConfirm(event.target.value)} />
+                        </label>
+                    )}
+                    {error && <p id="auth-error" role="alert" className="field-error">{error}</p>}
                     <button type="submit" className="button" disabled={pending}>
                         {pending ? 'Подождите…' : texts[mode].button}
                     </button>
@@ -131,7 +207,13 @@ export function AuthPage({ auth }: { auth: AuthState }) {
                     {mode !== 'signUp' && <button type="button" className="link" onClick={() => switchMode('signUp')}>Создать аккаунт</button>}
                     {mode === 'signIn' && <button type="button" className="link" onClick={() => switchMode('reset')}>Забыли пароль?</button>}
                 </div>
-            </section>
+                <div className="auth-demo">
+                    <button type="button" className="button button-outline" onClick={openDemo}>
+                        <Icon name="sparkles" size={18} /> Посмотреть демо без входа
+                    </button>
+                    <p className="hint">Готовый каталог с фильмами, подборками и статистикой прямо в браузере.</p>
+                </div>
+            </main>
         </div>
     )
 }

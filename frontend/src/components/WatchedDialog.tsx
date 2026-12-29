@@ -11,6 +11,7 @@ export function WatchedDialog({ item, onClose }: { item: MediaItem; onClose: () 
     const [rating, setRating] = useState(item.rating)
     const [note, setNote] = useState(item.note)
     const [date, setDate] = useState(item.watchedOn ?? today())
+    const [rewatchCount, setRewatchCount] = useState(item.rewatchCount)
     const [pending, setPending] = useState(false)
     const [error, setError] = useState('')
 
@@ -20,7 +21,11 @@ export function WatchedDialog({ item, onClose }: { item: MediaItem; onClose: () 
         setError('')
         try {
             await update(item.id, {
-                status: 'watched', rating, note: note.trim(), watchedOn: date || null,
+                status: 'watched',
+                rating,
+                note: note.trim(),
+                watchedOn: date || null,
+                rewatchCount,
             })
             notify('success', 'Просмотрено', `«${item.title}»${rating ? `, оценка ${rating}` : ''}`)
             onClose()
@@ -39,11 +44,21 @@ export function WatchedDialog({ item, onClose }: { item: MediaItem; onClose: () 
                     placeholder="Что запомнилось? Можно оставить пустым"
                     onChange={(event) => setNote(event.target.value)} />
             </label>
-            <label className="field">
-                Когда посмотрели
-                <input type="date" value={date} max={today()}
-                    onChange={(event) => setDate(event.target.value)} />
-            </label>
+            <div className="field-row field-row-2">
+                <label className="field">
+                    Когда посмотрели
+                    <input type="date" value={date} max={today()}
+                        onChange={(event) => setDate(event.target.value)} />
+                </label>
+                <label className="field">
+                    Пересмотров
+                    <input inputMode="numeric" value={String(rewatchCount)}
+                        onChange={(event) => {
+                            const digits = event.target.value.replace(/\D/g, '').slice(0, 3)
+                            setRewatchCount(digits === '' ? 0 : Math.min(999, Number(digits)))
+                        }} />
+                </label>
+            </div>
             {error && <p role="alert" className="field-error">{error}</p>}
             <div className="actions">
                 <button type="button" className="button" disabled={pending} onClick={() => void save()}>

@@ -1,16 +1,18 @@
 export type MediaKind = 'movie' | 'series'
-export type WatchStatus = 'planned' | 'watching' | 'watched'
+export type WatchStatus = 'planned' | 'watching' | 'watched' | 'dropped'
 
 export type MediaItem = {
     id: string
     title: string
+    originalTitle: string
     description: string
     kind: MediaKind
     status: WatchStatus
     year: number
     rating: number | null // оценка есть только после просмотра
-    genre: string // id жанра из таблицы genres в Supabase (в БД — genre_id)
-    genreName: string // название жанра, приходит из базы вместе с записью
+    genre: string // основной id жанра из таблицы genres (в БД — genre_id)
+    genreName: string // название основного жанра
+    extraGenres: string[] // дополнительные жанры из media_entry_genres
     favorite: boolean
     note: string // личное впечатление
     watchedOn: string | null // день просмотра, 2026-12-29
@@ -22,6 +24,11 @@ export type MediaItem = {
     watchUrl: string | null // где смотреть: ссылка на фильм в онлайн-кинотеатре
     posterPath: string | null // свой файл в закрытом хранилище posters
     tmdbPoster: string | null // имя картинки в кинобазе TMDB
+    tmdbId: number | null // id в кинобазе TMDB
+    tmdbRating: number | null // рейтинг TMDB (0–10)
+    director: string // режиссёр или шоураннер
+    cast: string // главные актёры
+    rewatchCount: number // сколько раз пересматривали
     createdAt: string
     updatedAt: string
 }
@@ -32,6 +39,20 @@ export type MediaDraft = Omit<MediaItem,
 
 // Частичное изменение записи, например только отметка «избранное».
 export type MediaPatch = Partial<MediaDraft & Pick<MediaItem, 'posterPath'>>
+
+// Личная подборка пользователя.
+export type Collection = {
+    id: string
+    name: string
+    description: string
+    mediaIds: string[]
+    createdAt: string
+}
+
+export type CollectionDraft = {
+    name: string
+    description: string
+}
 
 // Состояние загрузки личного списка из Supabase.
 export type ItemsLoad =

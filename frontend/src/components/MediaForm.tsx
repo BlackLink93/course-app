@@ -3,7 +3,7 @@ import type { ClipboardEvent, DragEvent, FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useCatalogSearch } from '../hooks/useCatalogSearch'
 import { useSlow } from '../hooks/useSlow'
-import { errorText, kindLabels, statusLabels, today } from '../lib/text'
+import { errorText, kindLabels, maxYear, minYear, statusLabels, today } from '../lib/text'
 import { getCatalogDetails, tmdbImage } from '../services/catalog'
 import type { CatalogItem } from '../services/catalog'
 import { preparePoster } from '../services/posters'
@@ -13,12 +13,7 @@ import { Icon } from './Icon'
 import { Poster } from './Poster'
 import { RatingPicker } from './RatingPicker'
 
-// Первый сохранившийся фильм снят в 1888 году. Верхняя граница оставляет
-// запас для анонсированных фильмов, которые ещё не вышли.
-const minYear = 1888
-const maxYear = new Date().getFullYear() + 5
-
-type NumberField = 'year' | 'runtime' | 'position' | 'season' | 'episode' | 'seasonEpisodes'
+type NumberField = 'year' | 'runtime' | 'position' | 'season' | 'episode' | 'seasonEpisodes' | 'rewatchCount'
 type Field = NumberField | 'title' | 'genre' | 'watchUrl'
 
 const limits: Record<NumberField, [number, number]> = {
@@ -28,6 +23,7 @@ const limits: Record<NumberField, [number, number]> = {
     season: [1, 100],
     episode: [0, 2000],
     seasonEpisodes: [1, 2000],
+    rewatchCount: [0, 999],
 }
 
 // Пусто — null, негодная ссылка — undefined. http:// заменяем на https://.
@@ -49,7 +45,7 @@ type MediaFormProps = {
 }
 
 export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormProps) {
-    const { items, genres, accessToken, reload } = useStore()
+    const { isDemo, items, genres, reload } = useStore()
     const [draft, setDraft] = useState(initialValues)
     // Числа храним как текст, пока человек печатает: иначе поле нельзя очистить.
     const [numbers, setNumbers] = useState<Record<NumberField, string>>(() => ({
@@ -59,6 +55,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
         season: String(initialValues.season ?? ''),
         episode: String(initialValues.episode ?? ''),
         seasonEpisodes: String(initialValues.seasonEpisodes ?? ''),
+        rewatchCount: String(initialValues.rewatchCount ?? 0),
     }))
     const [poster, setPoster] = useState<PosterChange>(undefined)
     const [posterError, setPosterError] = useState('')
@@ -69,7 +66,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
     // Что искать в кинобазе. Пусто — подсказки закрыты.
     const [search, setSearch] = useState('')
     const [filling, setFilling] = useState(false)
-    const suggestions = useCatalogSearch(search, accessToken)
+    const suggestions = useCatalogSearch(search, !isDemo)
     const fileInput = useRef<HTMLInputElement>(null)
 
     const preview = useMemo(() => poster ? URL.createObjectURL(poster) : '', [poster])
@@ -77,9 +74,12 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
 
     // Проверяем только те поля, которые сейчас видны.
     const visible: NumberField[] = ['year', 'runtime']
-    if (draft.status === 'watching') {
+    if (draft.status === 'watching' || draft.status === 'dropped') {
         visible.push(...(draft.kind === 'series'
             ? ['season', 'episode', 'seasonEpisodes'] as const : ['position'] as const))
+    }
+    if (draft.status === 'watched') {
+        visible.push('rewatchCount')
     }
 
     const errors: Partial<Record<Field, string>> = {}
@@ -93,6 +93,17 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
             errors[name] = `От ${min} до ${max}`
         }
     }
+    if (!errors.position && !errors.runtime && visible.includes('position') &&
+        numbers.position !== '' && numbers.runtime !== '' &&
+        Number(numbers.position) > Number(numbers.runtime)) {
+        errors.position = `Не больше длительности (${numbers.runtime} мин)`
+    }
+    if (!errors.episode && !errors.seasonEpisodes && visible.includes('episode') &&
+        numbers.episode !== '' && numbers.seasonEpisodes !== '' &&
+        Number(numbers.episode) > Number(numbers.seasonEpisodes)) {
+        errors.episode = `Не больше числа серий в сезоне (${numbers.seasonEpisodes})`
+    }
+
     const watchUrl = normalizeUrl(draft.watchUrl ?? '')
     if (watchUrl === undefined) errors.watchUrl = 'Скопируйте адрес страницы целиком, он начинается с https://'
     const shown = submitted ? errors : {}
@@ -107,15 +118,23 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
         setFilling(true)
         setPosterError('')
         try {
-            const found = await getCatalogDetails(choice, accessToken)
+            const found = await getCatalogDetails(choice.kind, choice.id)
             const season = Number(numbers.season || 1)
+            const primary = found.genre ?? draft.genre
+            const extraGenres = found.genres.filter((id) => id !== primary).slice(0, 5)
             setDraft((current) => ({
                 ...current,
                 title: found.title.slice(0, 150),
+                originalTitle: found.originalTitle.slice(0, 150) || current.originalTitle,
                 kind: found.kind,
-                genre: found.genre ?? current.genre,
+                genre: primary,
+                extraGenres: extraGenres.length > 0 ? extraGenres : current.extraGenres.filter((id) => id !== primary),
                 description: current.description.trim() || found.description,
                 tmdbPoster: found.poster ?? current.tmdbPoster,
+                tmdbId: found.id,
+                tmdbRating: found.tmdbRating ?? current.tmdbRating,
+                director: current.director.trim() || found.director,
+                cast: current.cast.trim() || found.cast,
             }))
             setNumbers((current) => ({
                 ...current,
@@ -152,6 +171,17 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
         void choosePoster(event.dataTransfer.files[0])
     }
 
+    function toggleExtraGenre(genreId: string) {
+        setDraft((current) => {
+            const exists = current.extraGenres.includes(genreId)
+            if (exists) {
+                return { ...current, extraGenres: current.extraGenres.filter((id) => id !== genreId) }
+            }
+            if (current.extraGenres.length >= 5) return current
+            return { ...current, extraGenres: [...current.extraGenres, genreId] }
+        })
+    }
+
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
         if (pending) return
@@ -172,17 +202,22 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
             await onSave({
                 ...draft,
                 title: draft.title.trim(),
+                originalTitle: draft.originalTitle.trim(),
                 description: draft.description.trim(),
                 note: draft.note.trim(),
+                director: draft.director.trim(),
+                cast: draft.cast.trim(),
+                extraGenres: draft.extraGenres.filter((id) => id !== draft.genre).slice(0, 5),
                 watchUrl: watchUrl ?? null,
                 year: Number(numbers.year),
-                rating: watched ? draft.rating : null,
+                rating: watched || draft.status === 'dropped' ? draft.rating : null,
                 watchedOn: watched ? draft.watchedOn || null : null,
                 runtime: number('runtime'),
                 position: number('position'),
                 season: number('season'),
                 episode: number('episode'),
                 seasonEpisodes: number('seasonEpisodes'),
+                rewatchCount: watched ? (number('rewatchCount') ?? 0) : 0,
             }, poster)
         } catch (error: unknown) {
             setSubmitError(errorText(error, 'Не удалось сохранить запись.'))
@@ -284,7 +319,8 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                                     : <span className="no-poster"><Icon name="film" /></span>}
                                 <span>
                                     <b>{choice.title}</b>
-                                    {[kindLabels[choice.kind], choice.year].filter(Boolean).join(' · ')}
+                                    {[kindLabels[choice.kind], choice.year,
+                                        choice.tmdbRating ? `★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
                                 </span>
                             </button>
                         ))}
@@ -292,7 +328,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                     </div>
                 )}
                 {filling && <p role="status" className="hint">Заполняем…</p>}
-                {item && search === '' && !filling && draft.title.trim().length > 1 && (
+                {item && !isDemo && search === '' && !filling && draft.title.trim().length > 1 && (
                     <button type="button" className="link self-start" onClick={() => setSearch(draft.title)}>
                         Найти в кинобазе
                     </button>
@@ -305,10 +341,17 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
 
                 <div className="field-row">
                     <label className="field">
-                        Жанр
+                        Основной жанр
                         <select id="media-genre" value={draft.genre} disabled={genres.length === 0}
                             aria-invalid={shown.genre ? true : undefined}
-                            onChange={(event) => setDraft({ ...draft, genre: event.target.value })}>
+                            onChange={(event) => {
+                                const next = event.target.value
+                                setDraft({
+                                    ...draft,
+                                    genre: next,
+                                    extraGenres: draft.extraGenres.filter((id) => id !== next),
+                                })
+                            }}>
                             <option value="">Выберите жанр</option>
                             {genres.map((genre) => (
                                 <option key={genre.id} value={genre.id}>{genre.name}</option>
@@ -325,6 +368,24 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                     </p>
                 )}
 
+                {genres.length > 1 && (
+                    <div className="field">
+                        <span>Дополнительные жанры <span className="hint">(до 5)</span></span>
+                        <div className="genre-chips" role="group" aria-label="Дополнительные жанры">
+                            {genres.filter((g) => g.id !== draft.genre).map((g) => {
+                                const selected = draft.extraGenres.includes(g.id)
+                                return (
+                                    <button key={g.id} type="button" aria-pressed={selected}
+                                        disabled={!selected && draft.extraGenres.length >= 5}
+                                        onClick={() => toggleExtraGenre(g.id)}>
+                                        {g.name}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    </div>
+                )}
+
                 <div className="segmented" role="group" aria-label="Статус просмотра">
                     {(Object.keys(statusLabels) as WatchStatus[]).map((status) => (
                         <button key={status} type="button" aria-pressed={draft.status === status}
@@ -332,26 +393,52 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                     ))}
                 </div>
 
-                {draft.status === 'watching' && draft.kind === 'series' && (
+                {(draft.status === 'watching' || draft.status === 'dropped') && draft.kind === 'series' && (
                     <div className="field-row">
                         {numberInput('season', 'Сезон', '1')}
                         {numberInput('episode', 'Просмотрено серий', '0')}
                         {numberInput('seasonEpisodes', 'Всего в сезоне', '10')}
                     </div>
                 )}
-                {draft.status === 'watching' && draft.kind === 'movie' &&
+                {(draft.status === 'watching' || draft.status === 'dropped') && draft.kind === 'movie' &&
                     numberInput('position', 'На какой минуте остановились', '45')}
+                {(draft.status === 'watched' || draft.status === 'dropped') && (
+                    <RatingPicker value={draft.rating}
+                        onChange={(rating) => setDraft({ ...draft, rating })} />
+                )}
                 {draft.status === 'watched' && (
-                    <>
-                        <RatingPicker value={draft.rating}
-                            onChange={(rating) => setDraft({ ...draft, rating })} />
+                    <div className="field-row field-row-2">
                         <label className="field">
                             Когда посмотрели
                             <input type="date" value={draft.watchedOn ?? ''} max={today()}
                                 onChange={(event) => setDraft({ ...draft, watchedOn: event.target.value })} />
                         </label>
-                    </>
+                        {numberInput('rewatchCount', 'Пересмотров', '0')}
+                    </div>
                 )}
+
+                <details className="form-extra" open={Boolean(draft.originalTitle || draft.director || draft.cast)}>
+                    <summary>Оригинальное название, режиссёр и актёры</summary>
+                    <div className="form-extra-body">
+                        <label className="field">
+                            Оригинальное название
+                            <input value={draft.originalTitle} maxLength={150} placeholder="Например: Interstellar"
+                                onChange={(event) => setDraft({ ...draft, originalTitle: event.target.value })} />
+                        </label>
+                        <div className="field-row field-row-2">
+                            <label className="field">
+                                Режиссёр / шоураннер
+                                <input value={draft.director} maxLength={150} placeholder="Кристофер Нолан"
+                                    onChange={(event) => setDraft({ ...draft, director: event.target.value })} />
+                            </label>
+                            <label className="field">
+                                В ролях
+                                <input value={draft.cast} maxLength={300} placeholder="Через запятую"
+                                    onChange={(event) => setDraft({ ...draft, cast: event.target.value })} />
+                            </label>
+                        </div>
+                    </div>
+                </details>
 
                 <label className="field">
                     Где смотреть

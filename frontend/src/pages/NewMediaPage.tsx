@@ -6,12 +6,14 @@ import type { MediaDraft } from '../types/media'
 
 const emptyMedia: MediaDraft = {
     title: '',
+    originalTitle: '',
     description: '',
     kind: 'movie',
     status: 'planned',
     year: new Date().getFullYear(),
     rating: null,
     genre: '',
+    extraGenres: [],
     favorite: false,
     note: '',
     watchedOn: null,
@@ -22,6 +24,11 @@ const emptyMedia: MediaDraft = {
     seasonEpisodes: null,
     watchUrl: null,
     tmdbPoster: null,
+    tmdbId: null,
+    tmdbRating: null,
+    director: '',
+    cast: '',
+    rewatchCount: 0,
 }
 
 export function NewMediaPage() {

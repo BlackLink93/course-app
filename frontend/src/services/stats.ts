@@ -6,9 +6,15 @@ export type MediaStats = {
     watched: number
     watching: number
     planned: number
+    dropped: number
     favorites: number
+    rewatches: number
+    watchedWithoutDate: number
     averageRating: number | null
     movieMinutes: number
+    seriesEpisodes: number
+    seriesMinutes: number
+    totalMinutes: number
     ratings: number[]
     genres: { id: string; name: string; watched: number; averageRating: number | null }[]
     months: Record<string, number>
@@ -18,7 +24,7 @@ export type MediaStats = {
 export type StatsKind = 'all' | 'movie' | 'series'
 
 // Записи не отправляем: сервер сам читает их из базы.
-export async function getStats(kind: StatsKind, accessToken: string): Promise<MediaStats> {
+export async function getStats(kind: StatsKind): Promise<MediaStats> {
     const query = kind === 'all' ? '' : `?kind=${kind}`
-    return apiFetch<MediaStats>(`/api/summary${query}`, accessToken)
+    return apiFetch<MediaStats>(`/api/summary${query}`)
 }

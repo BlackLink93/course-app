@@ -1,5 +1,8 @@
 import type { MediaItem, MediaKind, WatchStatus } from '../types/media'
 
+export const minYear = 1888
+export const maxYear = Math.min(2100, new Date().getFullYear() + 5)
+
 export const kindLabels: Record<MediaKind, string> = {
     movie: 'Фильм',
     series: 'Сериал',
@@ -9,6 +12,7 @@ export const statusLabels: Record<WatchStatus, string> = {
     planned: 'Буду смотреть',
     watching: 'Смотрю',
     watched: 'Просмотрено',
+    dropped: 'Брошено',
 }
 
 // Русское окончание после числа: 1 фильм, 2 фильма, 5 фильмов.

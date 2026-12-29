@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase'
+
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
 
 // Ошибка, которую вернул наш сервер: код ответа и текст.
@@ -16,19 +18,28 @@ export function wakeServer(): void {
     void fetch(`${apiBaseUrl}/api/health`).catch(() => undefined)
 }
 
-// Общий запрос к нашему серверу. Прикладывает токен пользователя.
+async function resolveToken(accessToken?: string): Promise<string> {
+    if (accessToken) return accessToken
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    if (!token) throw new ApiError(401, 'Сессия истекла. Выйдите и войдите снова.')
+    return token
+}
+
+// Общий запрос к нашему серверу. Прикладывает свежий токен пользователя.
 export async function apiFetch<T>(
     path: string,
-    accessToken: string,
+    accessToken?: string,
     init: RequestInit = {},
 ): Promise<T> {
+    const token = await resolveToken(accessToken)
     let response: Response
     try {
         response = await fetch(`${apiBaseUrl}${path}`, {
             ...init,
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${accessToken}`,
+                Authorization: `Bearer ${token}`,
             },
         })
     } catch {

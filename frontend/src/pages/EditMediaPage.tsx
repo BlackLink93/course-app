@@ -16,8 +16,9 @@ export function EditMediaPage() {
     if (!item) return <MissingMedia />
 
     const {
-        title, description, kind, status, year, rating, genre, favorite, note,
-        watchedOn, runtime, position, season, episode, seasonEpisodes, watchUrl, tmdbPoster,
+        title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
+        favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
+        watchUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
     } = item
 
     async function handleSave(draft: MediaDraft, poster: PosterChange) {
@@ -39,8 +40,9 @@ export function EditMediaPage() {
             <h1>Редактирование</h1>
             <MediaForm key={item.id} item={item}
                 initialValues={{
-                    title, description, kind, status, year, rating, genre, favorite, note,
-                    watchedOn, runtime, position, season, episode, seasonEpisodes, watchUrl, tmdbPoster,
+                    title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
+                    favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
+                    watchUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
                 }}
                 onSave={handleSave} onCancel={() => navigate(-1)} />
         </section>

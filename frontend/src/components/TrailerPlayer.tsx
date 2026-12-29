@@ -9,24 +9,23 @@ import { Icon } from './Icon'
 
 // Экран с трейлером. YouTube загружается только после нажатия на кнопку «Трейлер».
 export function TrailerPlayer({ item, onClose }: { item: MediaItem; onClose: () => void }) {
-    const { accessToken } = useStore()
-    const [trailer, setTrailer] = useState<Trailer | null>()
+    const { isDemo } = useStore()
+    const [trailer, setTrailer] = useState<Trailer | null | undefined>(isDemo ? null : undefined)
     const [error, setError] = useState('')
-    const slow = useSlow(trailer === undefined && !error)
+    const slow = useSlow(!isDemo && trailer === undefined && !error)
     const section = useRef<HTMLElement>(null)
     const { id } = item
 
     useEffect(() => {
+        if (isDemo) return
         let active = true
-        getTrailer(id, accessToken)
+        getTrailer(id)
             .then((found) => { if (active) setTrailer(found) })
             .catch((reason: unknown) => {
                 if (active) setError(errorText(reason, 'Не удалось найти трейлер.'))
             })
         return () => { active = false }
-        // Токен обновляется раз в час: трейлер из-за этого заново не загружаем.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [id])
+    }, [id, isDemo])
 
     useEffect(() => { section.current?.scrollIntoView({ block: 'center' }) }, [])
 
@@ -57,7 +56,11 @@ export function TrailerPlayer({ item, onClose }: { item: MediaItem; onClose: () 
                             {!error && trailer === undefined
                                 ? <p>{slow ? 'Сервер просыпается, это займёт около минуты…' : 'Ищем трейлер…'}</p>
                                 : <>
-                                    <p>{error || 'В кинобазе нет трейлера к этой записи.'}</p>
+                                    <p>
+                                        {isDemo
+                                            ? 'В демо-режиме встроенный поиск трейлеров отключён — откройте его на YouTube.'
+                                            : error || 'В кинобазе нет трейлера к этой записи.'}
+                                    </p>
                                     <a href={search} target="_blank" rel="noopener noreferrer" className="button button-light">
                                         <Icon name="search" size={18} /> Поискать на YouTube
                                     </a>

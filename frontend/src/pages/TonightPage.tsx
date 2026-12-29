@@ -19,18 +19,25 @@ function pickRandom(items: MediaItem[]): MediaItem | null {
 
 // Выбирает случайный фильм или сериал из тех, что ждут просмотра.
 export function TonightPage() {
-    const { items, genres, update, notify } = useStore()
+    const { items, genres, collections, update, notify } = useStore()
     const navigate = useNavigate()
     const [kind, setKind] = useState('')
     const [genre, setGenre] = useState('')
+    const [collectionId, setCollectionId] = useState('')
     const [time, setTime] = useState(0)
     const [choice, setChoice] = useState<MediaItem | null>(null)
     const [pending, setPending] = useState(false)
 
     const planned = items.filter((item) => item.status === 'planned')
+    const activeCollection = collectionId
+        ? collections.find((col) => col.id === collectionId) ?? null
+        : null
+    const collectionSet = activeCollection ? new Set(activeCollection.mediaIds) : null
+
     const candidates = planned.filter((item) =>
         (!kind || item.kind === kind) &&
-        (!genre || item.genre === genre) &&
+        (!genre || item.genre === genre || item.extraGenres.includes(genre)) &&
+        (!collectionSet || collectionSet.has(item.id)) &&
         (time === 0 || (item.runtime !== null && item.runtime <= time)))
     const withoutRuntime = time === 0 ? 0 : planned.filter((item) => item.runtime === null).length
 
@@ -74,7 +81,8 @@ export function TonightPage() {
                         <label className="field">Жанр
                             <select value={genre} onChange={(event) => { setGenre(event.target.value); setChoice(null) }}>
                                 <option value="">Любой</option>
-                                {genres.filter((option) => planned.some((item) => item.genre === option.id))
+                                {genres.filter((option) => planned.some((item) =>
+                                    item.genre === option.id || item.extraGenres.includes(option.id)))
                                     .map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
                             </select>
                         </label>
@@ -83,6 +91,17 @@ export function TonightPage() {
                                 {times.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                             </select>
                         </label>
+                        {collections.length > 0 && (
+                            <label className="field">Подборка
+                                <select value={collectionId}
+                                    onChange={(event) => { setCollectionId(event.target.value); setChoice(null) }}>
+                                    <option value="">Любая</option>
+                                    {collections.map((col) => (
+                                        <option key={col.id} value={col.id}>{col.name}</option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
                     </div>
 
                     <div className="actions">

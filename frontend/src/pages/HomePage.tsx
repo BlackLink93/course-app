@@ -60,12 +60,12 @@ export function HomePage() {
     const watching = items
         .filter((item) => item.status === 'watching')
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    const watchedCount = items.length - planned.length - watching.length
+    const watchedCount = items.filter((item) => item.status === 'watched').length
 
     const sections: { icon: IconName; name: string; link: string; count: number }[] = [
         { icon: 'film', name: 'Фильмы', link: '/media?kind=movie', count: items.filter((item) => item.kind === 'movie').length },
         { icon: 'series', name: 'Сериалы', link: '/media?kind=series', count: items.filter((item) => item.kind === 'series').length },
-        { icon: 'cartoon', name: 'Мультфильмы', link: '/media?genre=animation', count: items.filter((item) => item.genre === 'animation').length },
+        { icon: 'cartoon', name: 'Мультфильмы', link: '/media?genre=animation', count: items.filter((item) => item.genre === 'animation' || item.extraGenres.includes('animation')).length },
         { icon: 'heart', name: 'Избранное', link: '/media?favorite=1', count: items.filter((item) => item.favorite).length },
     ]
 

@@ -5,10 +5,17 @@ import { useGenres } from '../hooks/useGenres'
 import { errorText } from '../lib/text'
 import { wakeServer } from '../services/api'
 import {
-    createMediaEntry, deleteMediaEntry, getMediaEntries, updateMediaEntry,
+    createCollection as apiCreateCollection,
+    deleteCollection as apiDeleteCollection,
+    getCollections,
+    setCollectionMembership,
+    updateCollection as apiUpdateCollection,
+} from '../services/collections'
+import {
+    clearAllUserData, createMediaEntry, deleteMediaEntry, getMediaEntries, updateMediaEntry,
 } from '../services/media'
 import { getPosterLinks, removePoster, uploadPoster } from '../services/posters'
-import type { ItemsLoad, MediaDraft, MediaItem, MediaPatch } from '../types/media'
+import type { Collection, CollectionDraft, ItemsLoad, MediaDraft, MediaItem, MediaPatch } from '../types/media'
 import { StoreContext } from './context'
 import type { Store, ToastKind } from './context'
 
@@ -19,12 +26,31 @@ const toastIcons: Record<ToastKind, string> = { success: '✓', error: '✕', in
 // Ссылки на постеры живут 6 часов, обновляем их раз в 5.
 const linksRefreshMs = 5 * 60 * 60 * 1000
 
+export function ToastList({ toasts, onClose }: { toasts: Toast[]; onClose: (id: number) => void }) {
+    return (
+        <div className="toasts" role="status" aria-live="polite">
+            {toasts.map((toast) => (
+                <div key={toast.id} className={`toast toast-${toast.kind}`}>
+                    <span className="toast-icon" aria-hidden="true">{toastIcons[toast.kind]}</span>
+                    <div>
+                        <b>{toast.title}</b>
+                        {toast.text && <p>{toast.text}</p>}
+                    </div>
+                    <button type="button" aria-label="Закрыть уведомление" onClick={() => onClose(toast.id)}>
+                        ✕
+                    </button>
+                </div>
+            ))}
+        </div>
+    )
+}
+
 // Хранит личный каталог, пока человек вошёл. App создаёт его с key={userId},
 // поэтому при смене аккаунта всё состояние прежнего пользователя исчезает.
 export function StoreProvider({ session, children }: { session: Session; children: ReactNode }) {
     const userId = session.user.id
-    const accessToken = session.access_token
     const [items, setItems] = useState<MediaItem[]>([])
+    const [collections, setCollections] = useState<Collection[]>([])
     const [load, setLoad] = useState<ItemsLoad>({ status: 'loading' })
     const [attempt, setAttempt] = useState(0)
     const [posterLinks, setPosterLinks] = useState<Record<string, string>>({})
@@ -36,10 +62,11 @@ export function StoreProvider({ session, children }: { session: Session; childre
 
     useEffect(() => {
         let active = true
-        getMediaEntries()
-            .then((loaded) => {
+        Promise.all([getMediaEntries(), getCollections().catch(() => [] as Collection[])])
+            .then(([loadedItems, loadedCollections]) => {
                 if (!active) return
-                setItems(loaded)
+                setItems(loadedItems)
+                setCollections(loadedCollections)
                 setLoad({ status: 'success' })
             })
             .catch((error: unknown) => {
@@ -101,7 +128,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
         }
 
         async function create(draft: MediaDraft, poster: Blob | null) {
-            const item = await createMediaEntry(draft, accessToken)
+            const item = await createMediaEntry(draft)
             setItems((current) => [item, ...current])
             if (poster) {
                 try {
@@ -117,14 +144,54 @@ export function StoreProvider({ session, children }: { session: Session; childre
         async function remove(item: MediaItem) {
             await deleteMediaEntry(item.id)
             setItems((current) => current.filter((old) => old.id !== item.id))
+            setCollections((current) => current.map((col) => ({
+                ...col, mediaIds: col.mediaIds.filter((id) => id !== item.id),
+            })))
             if (item.posterPath) await removePoster(item.posterPath)
+        }
+
+        async function clearAll() {
+            const paths = items.map((item) => item.posterPath).filter((p): p is string => p !== null)
+            await clearAllUserData(paths)
+            setItems([])
+            setCollections([])
+            setPosterLinks({})
+        }
+
+        async function createCollection(draft: CollectionDraft) {
+            const created = await apiCreateCollection(draft)
+            setCollections((current) => [...current, created])
+            return created
+        }
+
+        async function updateCollection(id: string, draft: CollectionDraft) {
+            const updated = await apiUpdateCollection(id, draft)
+            setCollections((current) => current.map((col) => col.id === id ? updated : col))
+            return updated
+        }
+
+        async function deleteCollection(id: string) {
+            await apiDeleteCollection(id)
+            setCollections((current) => current.filter((col) => col.id !== id))
+        }
+
+        async function toggleCollectionItem(collectionId: string, mediaId: string, include: boolean) {
+            await setCollectionMembership(collectionId, mediaId, include)
+            setCollections((current) => current.map((col) => {
+                if (col.id !== collectionId) return col
+                const next = include
+                    ? [...new Set([...col.mediaIds, mediaId])]
+                    : col.mediaIds.filter((id) => id !== mediaId)
+                return { ...col, mediaIds: next }
+            }))
         }
 
         return {
             userId,
             email: session.user.email ?? '',
-            accessToken,
+            isDemo: false,
             items,
+            collections,
             load,
             genres: genresLoad.status === 'success' ? genresLoad.data : [],
             posterLinks,
@@ -132,28 +199,16 @@ export function StoreProvider({ session, children }: { session: Session; childre
                 setLoad({ status: 'loading' })
                 setAttempt((value) => value + 1)
             },
-            create, update, setPoster, remove, notify,
+            create, update, setPoster, remove, clearAll,
+            createCollection, updateCollection, deleteCollection, toggleCollectionItem,
+            notify,
         }
-    }, [userId, session.user.email, accessToken, items, load, genresLoad, posterLinks, notify])
+    }, [userId, session.user.email, items, collections, load, genresLoad, posterLinks, notify])
 
     return (
         <StoreContext value={store}>
             {children}
-            <div className="toasts" role="status" aria-live="polite">
-                {toasts.map((toast) => (
-                    <div key={toast.id} className={`toast toast-${toast.kind}`}>
-                        <span className="toast-icon" aria-hidden="true">{toastIcons[toast.kind]}</span>
-                        <div>
-                            <b>{toast.title}</b>
-                            {toast.text && <p>{toast.text}</p>}
-                        </div>
-                        <button type="button" aria-label="Закрыть уведомление"
-                            onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}>
-                            ✕
-                        </button>
-                    </div>
-                ))}
-            </div>
+            <ToastList toasts={toasts} onClose={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
         </StoreContext>
     )
 }
