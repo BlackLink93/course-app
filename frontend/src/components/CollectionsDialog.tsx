@@ -17,6 +17,8 @@ export function CollectionsDialog({ onClose }: { onClose: () => void }) {
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
     const [error, setError] = useState('')
+    // id подборки, для которой уже нажали корзину: удаляем только со второго нажатия.
+    const [confirmId, setConfirmId] = useState('')
     const [pending, setPending] = useState(false)
 
     function startEdit(col: Collection) {
@@ -62,6 +64,7 @@ export function CollectionsDialog({ onClose }: { onClose: () => void }) {
         setPending(true)
         try {
             await deleteCollection(col.id)
+            setConfirmId('')
             if (editing?.id === col.id) resetForm()
             notify('success', 'Подборка удалена', `«${col.name}»`)
         } catch (err: unknown) {
@@ -165,11 +168,19 @@ export function CollectionsDialog({ onClose }: { onClose: () => void }) {
                                     <button type="button" className="link" disabled={pending} onClick={() => startEdit(col)}>
                                         Изменить
                                     </button>
-                                    <button type="button" className="button button-small button-ghost"
-                                        aria-label={`Удалить подборку «${col.name}»`} disabled={pending}
-                                        onClick={() => void handleDelete(col)}>
-                                        <Icon name="trash" size={16} />
-                                    </button>
+                                    {confirmId === col.id ? (
+                                        <button type="button" className="button button-small button-danger" autoFocus
+                                            disabled={pending} onBlur={() => setConfirmId('')}
+                                            onClick={() => void handleDelete(col)}>
+                                            Точно удалить?
+                                        </button>
+                                    ) : (
+                                        <button type="button" className="button button-small button-ghost"
+                                            aria-label={`Удалить подборку «${col.name}»`} disabled={pending}
+                                            onClick={() => setConfirmId(col.id)}>
+                                            <Icon name="trash" size={16} />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                             {col.shareToken && (
