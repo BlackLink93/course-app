@@ -9,13 +9,13 @@ import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { WatchedDialog } from './WatchedDialog'
 
-// Через сколько секунд после клика на Кинопоиск спрашивать результат при возвращении.
+// Через сколько секунд после клика «Смотреть» спрашивать результат при возвращении.
 const minAwayMs = 10_000
 
 // Следит за возвращением на вкладку «КиноВечера» после перехода на Кинопоиск
 // и предлагает в один клик отметить серию, минуту остановки или оценку.
 export function ReturnWatchDialog() {
-    const { items, update, notify } = useStore()
+    const { items, load, update, notify } = useStore()
     const [session, setSession] = useState<WatchSession | null>(null)
     const [elapsed, setElapsed] = useState(0)
     const [minuteInput, setMinuteInput] = useState('')
@@ -25,7 +25,9 @@ export function ReturnWatchDialog() {
 
     useEffect(() => {
         function checkReturn() {
-            if (document.visibilityState !== 'visible') return
+            if (document.visibilityState !== 'visible' || load.status !== 'success') return
+            // Окно уже открыто — не затираем то, что человек вводит.
+            if (document.querySelector('dialog[open]')) return
             const active = readWatchSession()
             if (!active) return
             if (Date.now() - active.startedAt < minAwayMs) return
@@ -50,7 +52,7 @@ export function ReturnWatchDialog() {
             document.removeEventListener('visibilitychange', onVisibility)
             window.removeEventListener('focus', onFocus)
         }
-    }, [items])
+    }, [items, load.status])
 
     const rateItem = rateMediaId ? items.find((entry) => entry.id === rateMediaId) ?? null : null
     if (rateItem) {
@@ -125,8 +127,8 @@ export function ReturnWatchDialog() {
         <Dialog title={`Как прошёл просмотр «${currentItem.title}»?`} onClose={dismiss}>
             <p className="hint">
                 {elapsed >= 1
-                    ? `С момента перехода на Кинопоиск прошло ~${formatMinutes(elapsed)}.`
-                    : 'Вы только что открывали этот фильм на Кинопоиске.'}
+                    ? `С момента, как вы ушли смотреть, прошло около ${formatMinutes(elapsed)}.`
+                    : 'Вы только что открывали страницу просмотра.'}
                 {likelyFinished && ' Похоже, вы уже досмотрели до конца!'}
             </p>
 

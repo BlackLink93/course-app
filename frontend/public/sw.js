@@ -1,6 +1,6 @@
 // Минимальный Service Worker для PWA: кэширует только статику приложения.
 // Личные ответы API и Supabase никогда не сохраняются в Cache Storage.
-const CACHE = 'kinovecher-static-v5'
+const CACHE = 'kinovecher-static-v6'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png']
 
 self.addEventListener('install', (event) => {
@@ -46,7 +46,9 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(
             caches.match(request).then((cached) => {
                 const network = fetch(request).then((response) => {
-                    if (response.ok) {
+                    // Вместо пропавшего файла Render отдаёт index.html — такое не сохраняем.
+                    const html = (response.headers.get('content-type') ?? '').includes('text/html')
+                    if (response.ok && !html) {
                         const copy = response.clone()
                         void caches.open(CACHE).then((cache) => cache.put(request, copy))
                     }

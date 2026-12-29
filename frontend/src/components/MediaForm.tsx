@@ -66,7 +66,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
     // Что искать в кинобазе. Пусто — подсказки закрыты.
     const [search, setSearch] = useState('')
     const [filling, setFilling] = useState(false)
-    const suggestions = useCatalogSearch(search, !isDemo)
+    const { items: suggestions } = useCatalogSearch(search, !isDemo)
     const fileInput = useRef<HTMLInputElement>(null)
 
     const preview = useMemo(() => poster ? URL.createObjectURL(poster) : '', [poster])

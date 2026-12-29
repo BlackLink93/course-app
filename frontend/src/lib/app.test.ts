@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseExternalCsv } from './csvImport'
+import { decodeCsv, parseExternalCsv } from './csvImport'
 import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
 import { formatMinutes, getProgress, plural } from './text'
 import { elapsedMinutes, estimateWatchedMinute, kinopoiskSearchUrl } from './watchSession'
@@ -28,6 +28,13 @@ describe('text helpers', () => {
         const movie = items.find((i) => i.kind === 'movie' && i.status === 'watching')!
         expect(getProgress(movie).text).toBe('осталось 45 мин')
         expect(getProgress(movie).share).toBeCloseTo(0.55)
+    })
+})
+
+describe('decodeCsv', () => {
+    it('reads both UTF-8 and windows-1251 files', () => {
+        expect(decodeCsv(new TextEncoder().encode('Брат').buffer)).toBe('Брат')
+        expect(decodeCsv(new Uint8Array([0xc1, 0xf0, 0xe0, 0xf2]).buffer)).toBe('Брат')
     })
 })
 

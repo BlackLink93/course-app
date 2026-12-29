@@ -138,6 +138,13 @@ export async function loadTrailer(supabase: SupabaseClient, id: string) {
     return findTrailer(data.title, data.release_year, data.kind, data.tmdb_poster, data.tmdb_id)
 }
 
+// Запоминает номер фильма в TMDB, чтобы в следующий раз не искать его по названию.
+// Запрос к базе уходит только при await. Сбой не мешает показать ответ.
+async function rememberTmdbId(supabase: SupabaseClient, id: string, tmdbId: number) {
+    const { error } = await supabase.from('media_entries').update({ tmdb_id: tmdbId }).eq('id', id)
+    if (error) console.error(`Не удалось запомнить tmdb_id: ${error.message}`)
+}
+
 // Рекомендации TMDB для записи пользователя. При первом совпадении запоминаем tmdb_id.
 export async function loadRecommendations(supabase: SupabaseClient, id: string) {
     const { data, error } = await supabase
@@ -151,7 +158,7 @@ export async function loadRecommendations(supabase: SupabaseClient, id: string) 
         data.title, data.release_year, data.kind, data.tmdb_poster, data.tmdb_id,
     )
     if (!data.tmdb_id && result.tmdbId) {
-        void supabase.from('media_entries').update({ tmdb_id: result.tmdbId }).eq('id', id)
+        await rememberTmdbId(supabase, id, result.tmdbId)
     }
     return result.items
 }
@@ -169,7 +176,7 @@ export async function loadWatchProviders(supabase: SupabaseClient, id: string) {
         data.title, data.release_year, data.kind, data.tmdb_poster, data.tmdb_id,
     )
     if (!data.tmdb_id && result.tmdbId) {
-        void supabase.from('media_entries').update({ tmdb_id: result.tmdbId }).eq('id', id)
+        await rememberTmdbId(supabase, id, result.tmdbId)
     }
     return { region: result.region, link: result.link, providers: result.providers }
 }

@@ -11,6 +11,14 @@ const offerLabels = {
 } as const
 
 // Компактный блок официальных площадок TMDB/JustWatch — показывается тихо, только если площадки найдены.
+function regionName(code: string): string {
+    try {
+        return new Intl.DisplayNames('ru', { type: 'region' }).of(code) ?? code
+    } catch {
+        return code
+    }
+}
+
 export function WatchProviders({ item }: { item: MediaItem }) {
     const { isDemo } = useStore()
     const [data, setData] = useState<WatchProvidersResult | null>(null)
@@ -29,6 +37,9 @@ export function WatchProviders({ item }: { item: MediaItem }) {
     return (
         <div className="providers-inline" aria-label="Доступно в онлайн-кинотеатрах">
             <h2>Доступно в онлайн-кинотеатрах</h2>
+            {data.region !== 'RU' && (
+                <p className="hint">Для России данных нет, показана страна: {regionName(data.region)}.</p>
+            )}
             <ul className="providers-list">
                 {data.providers.map((provider) => (
                     <li key={provider.id} className="provider-chip">

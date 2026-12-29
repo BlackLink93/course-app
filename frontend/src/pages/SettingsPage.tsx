@@ -5,12 +5,14 @@ import { Dialog } from '../components/Dialog'
 import { useSlow } from '../hooks/useSlow'
 import { useTheme } from '../hooks/useTheme'
 import { authErrorText, minPasswordLength } from '../lib/authErrors'
-import { parseExternalCsv } from '../lib/csvImport'
+import { decodeCsv, parseExternalCsv } from '../lib/csvImport'
 import { supabase } from '../lib/supabase'
 import { errorText, plural, today } from '../lib/text'
+import { emptyMedia } from '../lib/emptyMedia'
 import { enrichEntries, findPosters } from '../services/catalog'
 import { importMedia } from '../services/media'
 import { useStore } from '../store/context'
+import type { MediaDraft } from '../types/media'
 
 // Поля, которые попадают в резервную копию. Постеров и id в ней нет.
 const backupFields = [
@@ -94,7 +96,8 @@ export function SettingsPage() {
         let skipped = 0
         if (isDemo) {
             for (const entry of records.slice(0, 100)) {
-                await create(entry as Parameters<typeof create>[0], null)
+                // В старой копии части полей нет: без них страницы сломаются.
+                await create({ ...emptyMedia, ...(entry as Partial<MediaDraft>) }, null)
                 created += 1
             }
             notify('success', `${label ? `${label}: добавлено` : 'Добавлено'}: ${created}`)
@@ -146,7 +149,7 @@ export function SettingsPage() {
         try {
             if (file.size > maxBackupBytes) throw new Error('Файл слишком большой.')
             const fallbackGenre = genres.find((g) => g.id === 'drama')?.id ?? genres[0]?.id ?? 'drama'
-            const { source, items: parsed } = parseExternalCsv(await file.text(), fallbackGenre)
+            const { source, items: parsed } = parseExternalCsv(decodeCsv(await file.arrayBuffer()), fallbackGenre)
             await importRecords(parsed, source)
         } catch (error: unknown) {
             notify('error', 'CSV не загружен', errorText(error, 'Проверьте формат файла.'))

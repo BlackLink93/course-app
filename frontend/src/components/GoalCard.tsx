@@ -19,6 +19,8 @@ export function GoalCard() {
         (item) => item.status === 'watched' && item.watchedOn?.startsWith(`${currentYear}-`),
     ).length
 
+    const withoutDate = items.filter((item) => item.status === 'watched' && !item.watchedOn).length
+
     function openDialog() {
         setTargetInput(String(yearlyGoal ?? 30))
         setError('')
@@ -83,6 +85,12 @@ export function GoalCard() {
                         {yearlyGoal ? 'Изменить цель' : 'Поставить цель'}
                     </button>
                 </div>
+                {withoutDate > 0 && (
+                    <p className="hint">
+                        Без даты просмотра: {plural(withoutDate, 'запись', 'записи', 'записей')} — в цель не входит.
+                        Дату можно указать в редактировании.
+                    </p>
+                )}
                 {yearlyGoal && (
                     <div className="progress progress-thick" aria-label={`Выполнено ${percent}%`}>
                         <span style={{ width: `${percent}%` }} />

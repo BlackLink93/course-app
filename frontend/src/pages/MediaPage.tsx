@@ -13,11 +13,11 @@ type SortDir = 'asc' | 'desc'
 type ViewMode = 'grid' | 'table'
 
 const sorters: Record<SortKey, { label: string; defaultDir: SortDir; compare: (a: MediaItem, b: MediaItem) => number }> = {
-    added: { label: 'По дате добавления', defaultDir: 'desc', compare: (a, b) => a.createdAt.localeCompare(b.createdAt) },
+    added: { label: 'По добавлению', defaultDir: 'desc', compare: (a, b) => a.createdAt.localeCompare(b.createdAt) },
     title: { label: 'По названию', defaultDir: 'asc', compare: (a, b) => a.title.localeCompare(b.title, 'ru') },
-    rating: { label: 'По моей оценке', defaultDir: 'desc', compare: (a, b) => (a.rating ?? -1) - (b.rating ?? -1) },
-    year: { label: 'По году выхода', defaultDir: 'desc', compare: (a, b) => a.year - b.year },
-    watched: { label: 'По дате просмотра', defaultDir: 'desc', compare: (a, b) => (a.watchedOn ?? '').localeCompare(b.watchedOn ?? '') },
+    rating: { label: 'По оценке', defaultDir: 'desc', compare: (a, b) => (a.rating ?? -1) - (b.rating ?? -1) },
+    year: { label: 'По году', defaultDir: 'desc', compare: (a, b) => a.year - b.year },
+    watched: { label: 'По просмотру', defaultDir: 'desc', compare: (a, b) => (a.watchedOn ?? '').localeCompare(b.watchedOn ?? '') },
 }
 
 const statuses = Object.keys(statusLabels) as WatchStatus[]
@@ -233,11 +233,11 @@ export function MediaPage() {
                 <label className="search">
                     <Icon name="search" />
                     <span className="visually-hidden">Поиск</span>
-                    <input type="search" value={query} placeholder="Название, режиссёр, актёр или заметка"
+                    <input type="search" value={query} placeholder="Название, актёр, заметка"
                         onChange={(event) => setParam('q', event.target.value)} />
                 </label>
                 <select aria-label="Тип" value={kind ?? ''} onChange={(event) => setParam('kind', event.target.value)}>
-                    <option value="">Фильмы и сериалы</option>
+                    <option value="">Любой тип</option>
                     <option value="movie">Фильмы</option>
                     <option value="series">Сериалы</option>
                 </select>

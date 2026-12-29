@@ -37,16 +37,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // Глобальные горячие клавиши: Ctrl+K / Cmd+K (поиск), / (поиск), N (новая запись).
     useEffect(() => {
         function onKeyDown(event: KeyboardEvent) {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+            // code — сама клавиша, поэтому русская раскладка не мешает.
+            if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') {
                 event.preventDefault()
-                setPaletteOpen((open) => !open)
+                setPaletteOpen((open) => !open && !document.querySelector('dialog[open]'))
                 return
             }
             if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return
-            if (event.key === '/') {
+            // Поверх страницы открыто окно — не уводим из него.
+            if (document.querySelector('dialog[open]')) return
+            if (event.key === '/' || (event.code === 'Slash' && !event.shiftKey)) {
                 event.preventDefault()
                 setPaletteOpen(true)
-            } else if (event.key.toLowerCase() === 'n' && pathname !== '/media/new') {
+            } else if (event.code === 'KeyN' && pathname !== '/media/new') {
                 event.preventDefault()
                 navigate('/media/new')
             }
@@ -112,7 +115,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <footer className="footer">
                 <div className="container">
                     <p className="logo">КиноВечер</p>
-                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы.</p>
+                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы, а подборку — ещё и те, кому вы дали ссылку.</p>
                 </div>
             </footer>
             {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}

@@ -1,35 +1,9 @@
 import { useNavigate } from 'react-router'
 import { MediaForm } from '../components/MediaForm'
 import type { PosterChange } from '../components/MediaForm'
+import { emptyMedia } from '../lib/emptyMedia'
 import { useStore } from '../store/context'
 import type { MediaDraft } from '../types/media'
-
-const emptyMedia: MediaDraft = {
-    title: '',
-    originalTitle: '',
-    description: '',
-    kind: 'movie',
-    status: 'planned',
-    year: new Date().getFullYear(),
-    rating: null,
-    genre: '',
-    extraGenres: [],
-    favorite: false,
-    note: '',
-    watchedOn: null,
-    runtime: null,
-    position: null,
-    season: null,
-    episode: null,
-    seasonEpisodes: null,
-    watchUrl: null,
-    tmdbPoster: null,
-    tmdbId: null,
-    tmdbRating: null,
-    director: '',
-    cast: '',
-    rewatchCount: 0,
-}
 
 export function NewMediaPage() {
     const { create, notify } = useStore()

@@ -15,7 +15,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const navigate = useNavigate()
     const [query, setQuery] = useState('')
     const [addingId, setAddingId] = useState<number | null>(null)
-    const tmdbHits = useCatalogSearch(query, !isDemo)
+    const { items: tmdbHits, searching } = useCatalogSearch(query, !isDemo)
 
     const normalize = (text: string) => text.toLowerCase().replaceAll('ё', 'е').trim()
     const q = normalize(query)
@@ -152,7 +152,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
                                 })}
                             </ul>
                         ) : (
-                            <p className="hint">Ищем в кинобазе TMDB…</p>
+                            <p className="hint">{searching ? 'Ищем в кинобазе TMDB…' : 'В кинобазе TMDB ничего не нашлось.'}</p>
                         )}
                     </div>
                 )}

@@ -77,13 +77,13 @@ export function downloadWrappedImage(data: MediaStats, year: number | null): voi
 
     // 4 карточки с цифрами.
     const cards = [
-        { value: String(data.watched), label: `просмотрено из ${data.total}` },
+        { value: String(data.watched), label: year ? `просмотрено за ${year} год` : `просмотрено из ${data.total}` },
         { value: data.averageRating?.toLocaleString('ru-RU') ?? '—', label: 'средняя оценка' },
         {
             value: data.totalMinutes > 0 ? formatMinutes(data.totalMinutes) : '—',
             label: data.seriesEpisodes > 0
-                ? `за экраном (${plural(data.seriesEpisodes, 'серия', 'серии', 'серий')})`
-                : 'за экраном',
+                ? `у экрана (${plural(data.seriesEpisodes, 'серия', 'серии', 'серий')})`
+                : 'у экрана',
         },
         { value: String(data.favorites), label: 'в избранном' },
     ]

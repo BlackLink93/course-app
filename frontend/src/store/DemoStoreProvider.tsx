@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createDemoCollections, createDemoItems, demoGenres } from '../lib/demoData'
 import type { Collection, CollectionDraft, MediaDraft, MediaItem, MediaPatch } from '../types/media'
@@ -31,6 +31,9 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
     const [yearlyGoal, setYearlyGoalState] = useState<number | null>(() =>
         readSaved<number | null>(storageGoalKey, () => 25),
     )
+    // Свежие данные для правок подряд: React применяет setState не сразу.
+    const itemsRef = useRef(items)
+    const collectionsRef = useRef(collections)
     const [posterLinks, setPosterLinks] = useState<Record<string, string>>({})
     const [toasts, setToasts] = useState<Toast[]>([])
 
@@ -55,6 +58,16 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
     }, [])
 
     const store = useMemo<Store>(() => {
+        function changeItems(change: (current: MediaItem[]) => MediaItem[]) {
+            itemsRef.current = change(itemsRef.current)
+            setItems(itemsRef.current)
+        }
+
+        function changeCollections(change: (current: Collection[]) => Collection[]) {
+            collectionsRef.current = change(collectionsRef.current)
+            setCollections(collectionsRef.current)
+        }
+
         const genreMap = new Map(demoGenres.map((g) => [g.id, g.name]))
 
         async function create(draft: MediaDraft, poster: Blob | null) {
@@ -74,25 +87,21 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
                 createdAt: now,
                 updatedAt: now,
             }
-            setItems((current) => [created, ...current])
+            changeItems((current) => [created, ...current])
             return created
         }
 
         async function update(id: string, patch: MediaPatch) {
-            let updated: MediaItem | null = null
             const now = new Date().toISOString()
-            setItems((current) => current.map((item) => {
-                if (item.id !== id) return item
-                const nextGenre = patch.genre ?? item.genre
-                updated = {
-                    ...item,
-                    ...patch,
-                    genreName: genreMap.get(nextGenre) ?? item.genreName,
-                    updatedAt: now,
-                }
-                return updated
-            }))
-            if (!updated) throw new Error('Запись не найдена.')
+            const item = itemsRef.current.find((entry) => entry.id === id)
+            if (!item) throw new Error('Запись не найдена.')
+            const updated: MediaItem = {
+                ...item,
+                ...patch,
+                genreName: genreMap.get(patch.genre ?? item.genre) ?? item.genreName,
+                updatedAt: now,
+            }
+            changeItems((current) => current.map((entry) => entry.id === id ? updated : entry))
             return updated
         }
 
@@ -108,15 +117,15 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
         }
 
         async function remove(item: MediaItem) {
-            setItems((current) => current.filter((old) => old.id !== item.id))
-            setCollections((current) => current.map((col) => ({
+            changeItems((current) => current.filter((old) => old.id !== item.id))
+            changeCollections((current) => current.map((col) => ({
                 ...col, mediaIds: col.mediaIds.filter((id) => id !== item.id),
             })))
         }
 
         async function clearAll() {
-            setItems([])
-            setCollections([])
+            changeItems(() => [])
+            changeCollections(() => [])
         }
 
         async function setYearlyGoal(target: number | null) {
@@ -137,8 +146,16 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
                 shareNotes: false,
                 createdAt: new Date().toISOString(),
             }
-            setCollections((current) => [...current, created])
+            changeCollections((current) => [...current, created])
             return created
+        }
+
+        function patchCollection(id: string, patch: Partial<Collection>) {
+            const found = collectionsRef.current.find((col) => col.id === id)
+            if (!found) throw new Error('Подборка не найдена.')
+            const result: Collection = { ...found, ...patch }
+            changeCollections((current) => current.map((col) => col.id === id ? result : col))
+            return result
         }
 
         async function updateCollection(id: string, draft: CollectionDraft) {
@@ -146,33 +163,19 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             if (collections.some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) {
                 throw new Error('Подборка с таким названием уже есть.')
             }
-            let result: Collection | null = null
-            setCollections((current) => current.map((col) => {
-                if (col.id !== id) return col
-                result = { ...col, name, description: draft.description.trim() }
-                return result
-            }))
-            if (!result) throw new Error('Подборка не найдена.')
-            return result
+            return patchCollection(id, { name, description: draft.description.trim() })
         }
 
         async function setCollectionSharing(id: string, shareToken: string | null, shareNotes: boolean) {
-            let result: Collection | null = null
-            setCollections((current) => current.map((col) => {
-                if (col.id !== id) return col
-                result = { ...col, shareToken, shareNotes }
-                return result
-            }))
-            if (!result) throw new Error('Подборка не найдена.')
-            return result
+            return patchCollection(id, { shareToken, shareNotes })
         }
 
         async function deleteCollection(id: string) {
-            setCollections((current) => current.filter((col) => col.id !== id))
+            changeCollections((current) => current.filter((col) => col.id !== id))
         }
 
         async function toggleCollectionItem(collectionId: string, mediaId: string, include: boolean) {
-            setCollections((current) => current.map((col) => {
+            changeCollections((current) => current.map((col) => {
                 if (col.id !== collectionId) return col
                 const next = include
                     ? [...new Set([...col.mediaIds, mediaId])]
@@ -201,8 +204,8 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             genres: demoGenres,
             posterLinks,
             reload: () => {
-                setItems(createDemoItems())
-                setCollections(createDemoCollections())
+                changeItems(createDemoItems)
+                changeCollections(createDemoCollections)
                 setYearlyGoalState(25)
             },
             create, update, setPoster, remove, clearAll,

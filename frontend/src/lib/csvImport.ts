@@ -46,6 +46,15 @@ const genreAliases: Record<string, string> = {
     war: 'war',
 }
 
+// Excel в русской Windows сохраняет CSV в windows-1251, остальные — в UTF-8.
+export function decodeCsv(bytes: ArrayBuffer): string {
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+        return new TextDecoder('windows-1251').decode(bytes)
+    }
+}
+
 function detectDelimiter(headerLine: string): string {
     let commas = 0
     let semicolons = 0

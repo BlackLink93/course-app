@@ -28,6 +28,7 @@ function Billboard({ items }: { items: MediaItem[] }) {
         function onKey(event: KeyboardEvent) {
             const target = event.target as HTMLElement | null
             if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+            if (document.querySelector('dialog[open]')) return
             if (event.key === 'ArrowLeft') move(-1)
             else if (event.key === 'ArrowRight') move(1)
         }

@@ -139,7 +139,7 @@ function StatsView({ data, kind, year }: { data: MediaStats; kind: StatsKind; ye
                     <Columns values={monthsFor(year).map(({ key, name }) => ({ name, value: data.months[key] ?? 0 }))} />
                     {data.watchedWithoutDate > 0 && (
                         <p className="hint" style={{ marginTop: 10 }}>
-                            У {plural(data.watchedWithoutDate, 'записи', 'записей', 'записей')} не указана дата просмотра — они не показаны на графике.
+                            У {plural(data.watchedWithoutDate, 'записи', 'записей', 'записей')} не указана дата просмотра, на графике этого нет.
                         </p>
                     )}
                 </section>

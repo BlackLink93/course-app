@@ -39,6 +39,7 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
     const [subUrl, setSubUrl] = useState<string | null>(null)
     const [savedMinute, setSavedMinute] = useState<number | null>(item.position)
     const [almostDone, setAlmostDone] = useState(false)
+    const [playError, setPlayError] = useState(false)
     const [showWatched, setShowWatched] = useState(false)
     const videoRef = useRef<HTMLVideoElement>(null)
     const sectionRef = useRef<HTMLElement>(null)
@@ -113,7 +114,7 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                         <input ref={fileInputRef} type="file" accept="video/*,.mp4,.webm,.mkv,.mov" hidden
                             onChange={(event) => {
                                 const picked = event.target.files?.[0]
-                                if (picked) setFile(picked)
+                                if (picked) { setPlayError(false); setAlmostDone(false); setFile(picked) }
                                 event.target.value = ''
                             }} />
                         <input ref={subInputRef} type="file" accept=".vtt,.srt,text/vtt" hidden
@@ -141,8 +142,13 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                     {videoUrl ? (
                         <video ref={videoRef} src={videoUrl} controls autoPlay
                             onLoadedMetadata={handleLoadedMetadata}
+                            onError={() => setPlayError(true)}
                             onTimeUpdate={(event) => {
                                 const v = event.currentTarget
+                                // Каждые 5 минут сохраняем позицию: вкладку могут просто закрыть.
+                                if (!v.paused && Math.abs(Math.floor(v.currentTime / 60) - lastSavedRef.current) >= 5) {
+                                    void syncPosition(v.currentTime)
+                                }
                                 if (!almostDone && v.duration > 60 && v.currentTime / v.duration >= 0.9) {
                                     setAlmostDone(true)
                                 }
@@ -183,6 +189,12 @@ export function LocalCinemaPlayer({ item, onClose }: { item: MediaItem; onClose:
                         </div>
                     )}
                 </div>
+                {playError && (
+                    <p role="alert" className="field-error">
+                        Браузер не смог открыть этот файл. Лучше всего подходит MP4 (H.264 + AAC).
+                        MKV и AVI часто не поддерживаются — их можно открыть в VLC.
+                    </p>
+                )}
                 {almostDone && item.status !== 'watched' && (
                     <div className="cinema-done-bar">
                         <span>Фильм подходит к концу — отметить как просмотренный?</span>
