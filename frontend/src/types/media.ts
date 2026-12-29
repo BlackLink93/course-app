@@ -46,12 +46,40 @@ export type Collection = {
     name: string
     description: string
     mediaIds: string[]
+    shareToken: string | null
+    shareNotes: boolean
     createdAt: string
 }
 
 export type CollectionDraft = {
     name: string
     description: string
+}
+
+export type SharedMediaItem = {
+    id: string
+    title: string
+    originalTitle: string
+    description: string
+    kind: MediaKind
+    status: WatchStatus
+    year: number
+    rating: number | null
+    tmdbRating: number | null
+    genre: string
+    genreName: string
+    runtime: number | null
+    director: string
+    tmdbPoster: string | null
+    favorite: boolean
+    note: string
+}
+
+export type SharedCollection = {
+    name: string
+    description: string
+    shareNotes: boolean
+    items: SharedMediaItem[]
 }
 
 // Состояние загрузки личного списка из Supabase.

@@ -4,7 +4,7 @@ import type { Plugin } from 'vite'
 
 // Правила безопасности страницы (CSP). Браузер разрешит сайту обмениваться данными
 // только с нашим сервером и нашей базой, а картинки брать ещё из TMDB.
-// Из чужих окон разрешён только плеер YouTube. Если на страницу попадёт чужой скрипт, он не запустится, а отправить данные на другой адрес не получится.
+// Локальные видеофайлы и субтитры проигрываются в браузере через blob: и никуда не загружаются.
 function contentSecurityPolicy(env: Record<string, string>): Plugin {
     return {
         name: 'content-security-policy',
@@ -19,6 +19,7 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
                 "style-src 'self'",
                 "font-src 'self'",
                 `img-src 'self' blob: ${supabase} https://image.tmdb.org`,
+                "media-src 'self' blob:",
                 `connect-src 'self' ${supabase} ${api}`,
                 'frame-src https://www.youtube-nocookie.com',
                 "manifest-src 'self'",
@@ -37,6 +38,18 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
     plugins: [react(), contentSecurityPolicy(loadEnv(mode, process.cwd(), 'VITE_'))],
-    // Мелкие файлы не встраиваем в код: их запретило бы правило выше.
-    build: { assetsInlineLimit: 0 },
+    build: {
+        // Мелкие файлы не встраиваем в код: их запретило бы правило выше.
+        assetsInlineLimit: 0,
+        rolldownOptions: {
+            output: {
+                codeSplitting: {
+                    groups: [
+                        { name: 'supabase', test: /node_modules[\\/]@supabase/ },
+                        { name: 'router', test: /node_modules[\\/]react-router/ },
+                    ],
+                },
+            },
+        },
+    },
 }))

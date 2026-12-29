@@ -1,18 +1,20 @@
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { RequireAuth } from './app/RequireAuth'
 import { useAuth } from './hooks/useAuth'
 import { useTheme } from './hooks/useTheme'
-import { AuthPage } from './pages/AuthPage'
-import { EditMediaPage } from './pages/EditMediaPage'
-import { HomePage } from './pages/HomePage'
-import { MediaDetailsPage } from './pages/MediaDetailsPage'
-import { MediaPage } from './pages/MediaPage'
-import { NewMediaPage } from './pages/NewMediaPage'
-import { NotFoundPage } from './pages/NotFoundPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { StatsPage } from './pages/StatsPage'
-import { TonightPage } from './pages/TonightPage'
+
+const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })))
+const SharePage = lazy(() => import('./pages/SharePage').then((m) => ({ default: m.SharePage })))
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
+const MediaPage = lazy(() => import('./pages/MediaPage').then((m) => ({ default: m.MediaPage })))
+const NewMediaPage = lazy(() => import('./pages/NewMediaPage').then((m) => ({ default: m.NewMediaPage })))
+const MediaDetailsPage = lazy(() => import('./pages/MediaDetailsPage').then((m) => ({ default: m.MediaDetailsPage })))
+const EditMediaPage = lazy(() => import('./pages/EditMediaPage').then((m) => ({ default: m.EditMediaPage })))
+const TonightPage = lazy(() => import('./pages/TonightPage').then((m) => ({ default: m.TonightPage })))
+const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
 const demoFlagKey = 'kinovecher-demo'
 
@@ -40,20 +42,23 @@ export default function App() {
     }, [])
 
     return (
-        <Routes>
-            <Route path="auth" element={<AuthPage auth={auth} demo={demo} onEnterDemo={enterDemo} />} />
-            <Route element={<RequireAuth auth={auth} demo={demo} onExitDemo={exitDemo} />}>
-                <Route index element={<HomePage />} />
-                <Route path="media" element={<MediaPage />} />
-                <Route path="media/new" element={<NewMediaPage />} />
-                <Route path="media/:id" element={<MediaDetailsPage />} />
-                <Route path="media/:id/edit" element={<EditMediaPage />} />
-                <Route path="tonight" element={<TonightPage />} />
-                <Route path="stats" element={<StatsPage />} />
-                <Route path="summary" element={<Navigate to="/stats" replace />} />
-                <Route path="settings" element={<SettingsPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-            </Route>
-        </Routes>
+        <Suspense fallback={<p role="status" className="splash">КиноВечер</p>}>
+            <Routes>
+                <Route path="auth" element={<AuthPage auth={auth} demo={demo} onEnterDemo={enterDemo} />} />
+                <Route path="share/:token" element={<SharePage />} />
+                <Route element={<RequireAuth auth={auth} demo={demo} onExitDemo={exitDemo} />}>
+                    <Route index element={<HomePage />} />
+                    <Route path="media" element={<MediaPage />} />
+                    <Route path="media/new" element={<NewMediaPage />} />
+                    <Route path="media/:id" element={<MediaDetailsPage />} />
+                    <Route path="media/:id/edit" element={<EditMediaPage />} />
+                    <Route path="tonight" element={<TonightPage />} />
+                    <Route path="stats" element={<StatsPage />} />
+                    <Route path="summary" element={<Navigate to="/stats" replace />} />
+                    <Route path="settings" element={<SettingsPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                </Route>
+            </Routes>
+        </Suspense>
     )
 }

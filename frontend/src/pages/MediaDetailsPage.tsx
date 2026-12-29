@@ -5,11 +5,13 @@ import { ProgressActions } from '../components/ContinueCard'
 import { Dialog } from '../components/Dialog'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Icon } from '../components/Icon'
+import { LocalCinemaPlayer } from '../components/LocalCinemaPlayer'
 import { Poster } from '../components/Poster'
 import { Recommendations } from '../components/Recommendations'
 import { TrailerPlayer } from '../components/TrailerPlayer'
 import { WatchedDialog } from '../components/WatchedDialog'
 import { WatchLink } from '../components/WatchLink'
+import { WatchProviders } from '../components/WatchProviders'
 import { errorText, formatDate, formatMinutes, getProgress, kindLabels, plural, statusLabels, today } from '../lib/text'
 import { useStore } from '../store/context'
 import { MissingMedia } from './MissingMedia'
@@ -19,8 +21,10 @@ export function MediaDetailsPage() {
     const { items, genres, collections, update, remove, toggleCollectionItem, notify } = useStore()
     const navigate = useNavigate()
     const [dialog, setDialog] = useState<'none' | 'watched' | 'delete' | 'collections'>('none')
-    // Храним id, чтобы трейлер и рекомендации не остались открытыми у другого фильма.
+    // Храним id, чтобы плееры и панели не остались открытыми при переходе на другой фильм.
     const [trailerFor, setTrailerFor] = useState('')
+    const [cinemaFor, setCinemaFor] = useState('')
+    const [providersFor, setProvidersFor] = useState('')
     const [recsFor, setRecsFor] = useState('')
     const [pending, setPending] = useState(false)
     const item = items.find((media) => media.id === id)
@@ -170,9 +174,19 @@ export function MediaDetailsPage() {
                                     </button>
                                 </>
                             )}
+                            {cinemaFor !== media.id && (
+                                <button type="button" className="button button-glass" onClick={() => { setTrailerFor(''); setCinemaFor(media.id) }}>
+                                    <Icon name="video" size={18} /> Кинозал
+                                </button>
+                            )}
                             {trailerFor !== media.id && (
-                                <button type="button" className="button button-glass" onClick={() => setTrailerFor(media.id)}>
+                                <button type="button" className="button button-glass" onClick={() => { setCinemaFor(''); setTrailerFor(media.id) }}>
                                     <Icon name="film" /> Трейлер
+                                </button>
+                            )}
+                            {providersFor !== media.id && (
+                                <button type="button" className="button button-glass" onClick={() => setProvidersFor(media.id)}>
+                                    <Icon name="play" size={16} /> Где смотреть
                                 </button>
                             )}
                             {recsFor !== media.id && (
@@ -186,8 +200,16 @@ export function MediaDetailsPage() {
                 </div>
             </section>
 
+            {cinemaFor === media.id && (
+                <LocalCinemaPlayer key={media.id} item={media} onClose={() => setCinemaFor('')} />
+            )}
+
             {trailerFor === media.id && (
                 <TrailerPlayer key={media.id} item={media} onClose={() => setTrailerFor('')} />
+            )}
+
+            {providersFor === media.id && (
+                <WatchProviders key={media.id} item={media} onClose={() => setProvidersFor('')} />
             )}
 
             <section className="container section details-notes">

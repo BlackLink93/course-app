@@ -23,6 +23,19 @@ export type CatalogDetails = CatalogItem & {
     seasons: Record<string, number>
 }
 
+export type WatchProvider = {
+    id: number
+    name: string
+    logo: string | null
+    type: 'stream' | 'rent' | 'buy'
+}
+
+export type WatchProvidersResult = {
+    region: string
+    link: string | null
+    providers: WatchProvider[]
+}
+
 export function searchCatalog(query: string): Promise<CatalogItem[]> {
     return apiFetch(`/api/catalog?${new URLSearchParams({ q: query })}`)
 }
@@ -33,6 +46,7 @@ export function getCatalogDetails(kind: MediaKind, id: number): Promise<CatalogD
 
 // Сколько записей сервер обрабатывает за один запрос.
 const chunkSize = 30
+const enrichChunkSize = 15
 
 // Ищет постеры для записей без картинки, возвращает число найденных.
 export async function findPosters(ids: string[]): Promise<number> {
@@ -47,6 +61,19 @@ export async function findPosters(ids: string[]): Promise<number> {
     return found
 }
 
+// Дозаполняет метаданные из TMDB (режиссёр, актёры, рейтинг TMDB, длительность, постер, жанры).
+export async function enrichEntries(ids: string[]): Promise<number> {
+    let updated = 0
+    for (let from = 0; from < ids.length; from += enrichChunkSize) {
+        const result = await apiFetch<{ updated: number; total: number }>('/api/media/enrich', undefined, {
+            method: 'POST',
+            body: JSON.stringify({ ids: ids.slice(from, from + enrichChunkSize) }),
+        })
+        updated += result.updated
+    }
+    return updated
+}
+
 export type Trailer = { key: string; russian: boolean }
 
 export function getTrailer(id: string): Promise<Trailer | null> {
@@ -55,6 +82,10 @@ export function getTrailer(id: string): Promise<Trailer | null> {
 
 export function getRecommendations(id: string): Promise<CatalogItem[]> {
     return apiFetch(`/api/media/${id}/recommendations`)
+}
+
+export function getWatchProviders(id: string): Promise<WatchProvidersResult> {
+    return apiFetch(`/api/media/${id}/providers`)
 }
 
 export function tmdbImage(poster: string, size: 'w92' | 'w500'): string {

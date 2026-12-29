@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ContinueCard } from '../components/ContinueCard'
+import { GoalCard } from '../components/GoalCard'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { MediaCard } from '../components/MediaCard'
@@ -11,14 +12,39 @@ import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 
 // Тёмный слайдер из макета: афиша того, что ждёт просмотра.
+// Поддерживает стрелки ←/→ на клавиатуре и свайпы на телефоне.
 function Billboard({ items }: { items: MediaItem[] }) {
     const [index, setIndex] = useState(0)
+    const touchStartX = useRef<number | null>(null)
     const current = items[index % items.length]
     const next = items[(index + 1) % items.length]
-    const move = (step: number) => setIndex((index + step + items.length) % items.length)
+    const move = useCallback(
+        (step: number) => setIndex((value) => (value + step + items.length) % items.length),
+        [items.length],
+    )
+
+    useEffect(() => {
+        if (items.length <= 1) return
+        function onKey(event: KeyboardEvent) {
+            const target = event.target as HTMLElement | null
+            if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+            if (event.key === 'ArrowLeft') move(-1)
+            else if (event.key === 'ArrowRight') move(1)
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [items.length, move])
 
     return (
-        <div className="billboard">
+        <div className="billboard"
+            onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null }}
+            onTouchEnd={(event) => {
+                if (touchStartX.current === null || items.length <= 1) return
+                const endX = event.changedTouches[0]?.clientX ?? touchStartX.current
+                const delta = endX - touchStartX.current
+                touchStartX.current = null
+                if (Math.abs(delta) > 40) move(delta < 0 ? 1 : -1)
+            }}>
             <div className="billboard-stage">
                 {items.length > 1 && (
                     <div className="billboard-next" key={`${next.id}-next`}><Poster item={next} eager /></div>
@@ -104,6 +130,10 @@ export function HomePage() {
                     </div>
                 </section>
             )}
+
+            <section className="container section">
+                <GoalCard />
+            </section>
 
             <section className="container section">
                 <h2>Разделы каталога</h2>

@@ -415,6 +415,8 @@ export function createDemoCollections(): Collection[] {
             name: 'На вечер с друзьями',
             description: 'Лёгкие, динамичные и остроумные фильмы для компании',
             mediaIds: ['demo-4', 'demo-6', 'demo-9', 'demo-10'],
+            shareToken: null,
+            shareNotes: false,
             createdAt: now,
         },
         {
@@ -422,6 +424,8 @@ export function createDemoCollections(): Collection[] {
             name: 'Научная фантастика',
             description: 'Космос, антиутопии и масштабные миры',
             mediaIds: ['demo-1', 'demo-2', 'demo-3'],
+            shareToken: null,
+            shareNotes: false,
             createdAt: now,
         },
         {
@@ -429,6 +433,8 @@ export function createDemoCollections(): Collection[] {
             name: 'Золотой фонд',
             description: 'То, что точно стоит пересмотреть',
             mediaIds: ['demo-1', 'demo-5', 'demo-7'],
+            shareToken: null,
+            shareNotes: false,
             createdAt: now,
         },
     ]
@@ -440,8 +446,24 @@ function avg(values: number[]): number | null {
 }
 
 // Локальный расчёт статистики для демо-режима (повторяет формулу backend/src/summary.ts).
-export function calculateLocalStats(items: MediaItem[], genresList: Genre[], kind: StatsKind): MediaStats {
-    const filtered = kind === 'all' ? items : items.filter((item) => item.kind === kind)
+export function calculateLocalStats(
+    items: MediaItem[],
+    genresList: Genre[],
+    kind: StatsKind,
+    year: number | null = null,
+): MediaStats {
+    const byKind = kind === 'all' ? items : items.filter((item) => item.kind === kind)
+    const yearSet = new Set<number>()
+    for (const item of byKind) {
+        if (item.status === 'watched' && item.watchedOn && /^\d{4}-/.test(item.watchedOn)) {
+            yearSet.add(Number(item.watchedOn.slice(0, 4)))
+        }
+    }
+    const years = [...yearSet].sort((a, b) => b - a)
+
+    const filtered = year === null
+        ? byKind
+        : byKind.filter((item) => item.status === 'watched' && item.watchedOn?.startsWith(`${year}-`))
     const watched = filtered.filter((item) => item.status === 'watched')
     const rated = watched.filter((item): item is MediaItem & { rating: number } => item.rating !== null)
 
@@ -449,6 +471,7 @@ export function calculateLocalStats(items: MediaItem[], genresList: Genre[], kin
     for (const item of rated) ratings[item.rating - 1] += 1
 
     const months: Record<string, number> = {}
+    const days: Record<string, number> = {}
     let watchedWithoutDate = 0
     for (const item of watched) {
         if (!item.watchedOn) {
@@ -456,7 +479,9 @@ export function calculateLocalStats(items: MediaItem[], genresList: Genre[], kin
             continue
         }
         const month = item.watchedOn.slice(0, 7)
+        const day = item.watchedOn.slice(0, 10)
         months[month] = (months[month] ?? 0) + 1
+        days[day] = (days[day] ?? 0) + 1
     }
 
     const genreNames = new Map(genresList.map((g) => [g.id, g.name]))
@@ -490,6 +515,16 @@ export function calculateLocalStats(items: MediaItem[], genresList: Genre[], kin
         }
     }
 
+    const compared = rated
+        .filter((item) => item.tmdbRating !== null && item.tmdbRating > 0)
+        .map((item) => ({
+            id: item.id,
+            title: item.title,
+            rating: item.rating,
+            tmdbRating: item.tmdbRating!,
+            diff: Math.round((item.rating - item.tmdbRating!) * 10) / 10,
+        }))
+
     return {
         total: filtered.length,
         watched: watched.length,
@@ -509,9 +544,21 @@ export function calculateLocalStats(items: MediaItem[], genresList: Genre[], kin
             .map((g) => ({ id: g.id, name: g.name, watched: g.watched, averageRating: avg(g.ratings) }))
             .sort((a, b) => b.watched - a.watched || a.name.localeCompare(b.name, 'ru')),
         months,
+        days,
+        years,
         best: [...rated]
             .sort((a, b) => b.rating - a.rating || a.title.localeCompare(b.title, 'ru'))
             .slice(0, 5)
             .map(({ id, title, rating }) => ({ id, title, rating })),
+        vsTmdb: {
+            count: compared.length,
+            avgDiff: avg(compared.map((c) => c.diff)),
+            higher: [...compared].filter((c) => c.diff > 0)
+                .sort((a, b) => b.diff - a.diff || a.title.localeCompare(b.title, 'ru'))
+                .slice(0, 3),
+            lower: [...compared].filter((c) => c.diff < 0)
+                .sort((a, b) => a.diff - b.diff || a.title.localeCompare(b.title, 'ru'))
+                .slice(0, 3),
+        },
     }
 }

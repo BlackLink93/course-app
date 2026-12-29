@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
+import { CommandPalette } from '../components/CommandPalette'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { LoadGate } from '../components/LoadGate'
@@ -16,14 +17,42 @@ const links: { to: string; name: string; icon: IconName }[] = [
     { to: '/settings', name: 'Настройки', icon: 'settings' },
 ]
 
+function isTypingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false
+    const tag = target.tagName
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+}
+
 export function AppLayout({ children }: { children: ReactNode }) {
     const { isDemo, exitDemo, notify } = useStore()
     const { resolved, toggleTheme } = useTheme()
     const { pathname } = useLocation()
     const navigate = useNavigate()
+    const [paletteOpen, setPaletteOpen] = useState(false)
 
     // Новая страница открывается сверху, а не там, где прокрутили прошлую.
     useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+
+    // Глобальные горячие клавиши: Ctrl+K / Cmd+K (поиск), / (поиск), N (новая запись).
+    useEffect(() => {
+        function onKeyDown(event: KeyboardEvent) {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault()
+                setPaletteOpen((open) => !open)
+                return
+            }
+            if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return
+            if (event.key === '/') {
+                event.preventDefault()
+                setPaletteOpen(true)
+            } else if (event.key.toLowerCase() === 'n' && pathname !== '/media/new') {
+                event.preventDefault()
+                navigate('/media/new')
+            }
+        }
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+    }, [navigate, pathname])
 
     async function handleSignOut() {
         if (isDemo) {
@@ -60,12 +89,17 @@ export function AppLayout({ children }: { children: ReactNode }) {
                         ))}
                     </nav>
                     <button type="button" className="button button-ghost header-icon"
+                        aria-label="Быстрый поиск (Ctrl+K)" title="Быстрый поиск (Ctrl+K)"
+                        onClick={() => setPaletteOpen(true)}>
+                        <Icon name="search" />
+                    </button>
+                    <button type="button" className="button button-ghost header-icon"
                         aria-label={resolved === 'dark' ? 'Включить светлую тему' : 'Включить вечернюю тему'}
                         title={resolved === 'dark' ? 'Светлая тема' : 'Вечерняя тема'}
                         onClick={toggleTheme}>
                         <Icon name={resolved === 'dark' ? 'sun' : 'moon'} />
                     </button>
-                    <Link to="/media/new" className="button header-add" aria-label="Добавить запись">
+                    <Link to="/media/new" className="button header-add" aria-label="Добавить запись (N)" title="Добавить запись (N)">
                         <Icon name="plus" />
                     </Link>
                     <button type="button" className="button button-ghost" onClick={() => void handleSignOut()}>
@@ -80,6 +114,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы.</p>
                 </div>
             </footer>
+            {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
         </div>
     )
 }

@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { CollectionsDialog } from '../components/CollectionsDialog'
+import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
 import { MediaCard } from '../components/MediaCard'
-import { plural, statusLabels } from '../lib/text'
+import { errorText, formatDate, kindLabels, plural, statusLabels } from '../lib/text'
 import { useStore } from '../store/context'
 import type { MediaItem, WatchStatus } from '../types/media'
 
 type SortKey = 'added' | 'title' | 'rating' | 'year' | 'watched'
 type SortDir = 'asc' | 'desc'
+type ViewMode = 'grid' | 'table'
 
 const sorters: Record<SortKey, { label: string; defaultDir: SortDir; compare: (a: MediaItem, b: MediaItem) => number }> = {
     added: { label: 'По дате добавления', defaultDir: 'desc', compare: (a, b) => a.createdAt.localeCompare(b.createdAt) },
@@ -24,11 +26,15 @@ const statuses = Object.keys(statusLabels) as WatchStatus[]
 const pageSize = 60
 
 export function MediaPage() {
-    const { items, genres, collections } = useStore()
+    const { items, genres, collections, update, remove, toggleCollectionItem, notify } = useStore()
     // Фильтры лежат в адресе: их не сбрасывает F5 и кнопка «Назад».
     const [params, setParams] = useSearchParams()
     const [limit, setLimit] = useState(pageSize)
     const [showCollections, setShowCollections] = useState(false)
+    const [selecting, setSelecting] = useState(false)
+    const [selectedIds, setSelectedIds] = useState<string[]>([])
+    const [batchPending, setBatchPending] = useState(false)
+    const [confirmBatchDelete, setConfirmBatchDelete] = useState(false)
 
     const query = params.get('q') ?? ''
     const status = params.get('status')
@@ -36,6 +42,7 @@ export function MediaPage() {
     const genre = params.get('genre')
     const collectionId = params.get('collection')
     const favorite = params.get('favorite') === '1'
+    const view: ViewMode = params.get('view') === 'table' ? 'table' : 'grid'
     const sortParam = params.get('sort') as SortKey | null
     const sort: SortKey = sortParam && sortParam in sorters ? sortParam : 'added'
     const sorter = sorters[sort]
@@ -88,19 +95,133 @@ export function MediaPage() {
         .filter((item) => !status || item.status === status)
         .sort((a, b) => sign * sorter.compare(a, b))
 
-    const filtered = [...params.keys()].some((name) => name !== 'sort' && name !== 'dir')
+    const filtered = [...params.keys()].some((name) => name !== 'sort' && name !== 'dir' && name !== 'view')
+    const selectedSet = new Set(selectedIds)
+    const visibleSelectedCount = visible.filter((item) => selectedSet.has(item.id)).length
+
+    function toggleSelect(id: string) {
+        setSelectedIds((current) =>
+            current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
+        )
+    }
+
+    function selectAllVisible() {
+        const ids = visible.map((item) => item.id)
+        setSelectedIds(visibleSelectedCount === ids.length ? [] : ids)
+    }
+
+    function exitSelection() {
+        setSelecting(false)
+        setSelectedIds([])
+    }
+
+    async function batchStatus(nextStatus: WatchStatus) {
+        if (batchPending || selectedIds.length === 0) return
+        setBatchPending(true)
+        try {
+            await Promise.all(selectedIds.map((id) => update(id, { status: nextStatus })))
+            notify('success', `Статус обновлён (${selectedIds.length})`, statusLabels[nextStatus])
+            exitSelection()
+        } catch (err: unknown) {
+            notify('error', 'Часть записей не обновилась', errorText(err, ''))
+        } finally {
+            setBatchPending(false)
+        }
+    }
+
+    async function batchAddToCollection(targetCollectionId: string) {
+        if (!targetCollectionId || batchPending || selectedIds.length === 0) return
+        setBatchPending(true)
+        try {
+            await Promise.all(selectedIds.map((id) => toggleCollectionItem(targetCollectionId, id, true)))
+            const colName = collections.find((c) => c.id === targetCollectionId)?.name ?? 'Подборка'
+            notify('success', `Добавлено в «${colName}»`, plural(selectedIds.length, 'запись', 'записи', 'записей'))
+            exitSelection()
+        } catch (err: unknown) {
+            notify('error', 'Не удалось добавить в подборку', errorText(err, ''))
+        } finally {
+            setBatchPending(false)
+        }
+    }
+
+    async function batchDelete() {
+        if (batchPending || selectedIds.length === 0) return
+        setBatchPending(true)
+        try {
+            const toRemove = items.filter((item) => selectedSet.has(item.id))
+            await Promise.all(toRemove.map((item) => remove(item)))
+            notify('success', `Удалено: ${toRemove.length}`)
+            setConfirmBatchDelete(false)
+            exitSelection()
+        } catch (err: unknown) {
+            notify('error', 'Не удалось удалить часть записей', errorText(err, ''))
+        } finally {
+            setBatchPending(false)
+        }
+    }
 
     return (
         <section className="container section">
             <div className="section-head">
                 <h1>Мой каталог</h1>
                 <div className="actions">
-                    <button type="button" className="button button-outline" onClick={() => setShowCollections(true)}>
+                    <div className="segmented" role="group" aria-label="Вид списка">
+                        <button type="button" aria-pressed={view === 'grid'} title="Сетка постеров"
+                            onClick={() => setParam('view', '')}>
+                            <Icon name="grid" size={16} /> Сетка
+                        </button>
+                        <button type="button" aria-pressed={view === 'table'} title="Таблица"
+                            onClick={() => setParam('view', 'table')}>
+                            <Icon name="list" size={16} /> Таблица
+                        </button>
+                    </div>
+                    {items.length > 0 && (
+                        <button type="button"
+                            className={`button button-small ${selecting ? 'button-hot' : 'button-outline'}`}
+                            onClick={() => selecting ? exitSelection() : setSelecting(true)}>
+                            {selecting ? 'Готово' : 'Выбрать'}
+                        </button>
+                    )}
+                    <button type="button" className="button button-small button-outline" onClick={() => setShowCollections(true)}>
                         <Icon name="folder" size={18} /> Подборки{collections.length > 0 ? ` (${collections.length})` : ''}
                     </button>
-                    <Link to="/media/new" className="button"><Icon name="plus" /> Добавить</Link>
+                    <Link to="/media/new" className="button button-small"><Icon name="plus" /> Добавить</Link>
                 </div>
             </div>
+
+            {selecting && (
+                <div className="batch-bar" role="region" aria-label="Массовые действия">
+                    <button type="button" className="button button-small button-outline" onClick={selectAllVisible}>
+                        {visibleSelectedCount === visible.length && visible.length > 0 ? 'Снять все' : `Выбрать все (${visible.length})`}
+                    </button>
+                    <span className="hint">Выбрано: {selectedIds.length}</span>
+                    <select aria-label="Изменить статус выбранных" defaultValue="" disabled={batchPending || selectedIds.length === 0}
+                        onChange={(event) => {
+                            const val = event.target.value as WatchStatus | ''
+                            event.target.value = ''
+                            if (val) void batchStatus(val)
+                        }}>
+                        <option value="">Сменить статус…</option>
+                        {statuses.map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}
+                    </select>
+                    {collections.length > 0 && (
+                        <select aria-label="Добавить выбранные в подборку" defaultValue="" disabled={batchPending || selectedIds.length === 0}
+                            onChange={(event) => {
+                                const val = event.target.value
+                                event.target.value = ''
+                                if (val) void batchAddToCollection(val)
+                            }}>
+                            <option value="">В подборку…</option>
+                            {collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                    )}
+                    <button type="button" className="button button-small button-danger"
+                        disabled={batchPending || selectedIds.length === 0}
+                        onClick={() => setConfirmBatchDelete(true)}>
+                        <Icon name="trash" size={16} /> Удалить
+                    </button>
+                </div>
+            )}
 
             <div className="toolbar toolbar-wide">
                 <label className="search">
@@ -163,9 +284,64 @@ export function MediaPage() {
                 Найдено: {plural(visible.length, 'запись', 'записи', 'записей')}
             </p>
             {visible.length > 0 ? (
-                <div className="grid">
-                    {visible.slice(0, limit).map((item) => <MediaCard key={item.id} item={item} />)}
-                </div>
+                view === 'table' ? (
+                    <div className="table-wrap">
+                        <table className="media-table">
+                            <thead>
+                                <tr>
+                                    {selecting && <th scope="col" className="col-check" aria-label="Выбор" />}
+                                    <th scope="col">Название</th>
+                                    <th scope="col">Тип и год</th>
+                                    <th scope="col">Жанр</th>
+                                    <th scope="col">Статус</th>
+                                    <th scope="col">Оценка</th>
+                                    <th scope="col">TMDB</th>
+                                    <th scope="col">Дата</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {visible.slice(0, limit).map((item) => (
+                                    <tr key={item.id} className={selectedSet.has(item.id) ? 'row-selected' : ''}>
+                                        {selecting && (
+                                            <td className="col-check">
+                                                <input type="checkbox" aria-label={`Выбрать «${item.title}»`}
+                                                    checked={selectedSet.has(item.id)}
+                                                    onChange={() => toggleSelect(item.id)} />
+                                            </td>
+                                        )}
+                                        <td>
+                                            <Link to={`/media/${item.id}`} className="table-title">{item.title}</Link>
+                                            {item.originalTitle && item.originalTitle.toLowerCase() !== item.title.toLowerCase() && (
+                                                <span className="table-sub">{item.originalTitle}</span>
+                                            )}
+                                        </td>
+                                        <td>{kindLabels[item.kind]} · {item.year}</td>
+                                        <td>{item.genreName}</td>
+                                        <td><span className={`badge badge-${item.status}`}>{statusLabels[item.status]}</span></td>
+                                        <td>{item.rating ? `★ ${item.rating}` : '—'}</td>
+                                        <td>{item.tmdbRating ? item.tmdbRating.toLocaleString('ru-RU') : '—'}</td>
+                                        <td>{item.watchedOn ? formatDate(item.watchedOn) : '—'}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : (
+                    <div className="grid">
+                        {visible.slice(0, limit).map((item) => (
+                            <div key={item.id} className={`card-wrap ${selectedSet.has(item.id) ? 'card-selected' : ''}`}>
+                                {selecting && (
+                                    <label className="card-check">
+                                        <input type="checkbox" aria-label={`Выбрать «${item.title}»`}
+                                            checked={selectedSet.has(item.id)}
+                                            onChange={() => toggleSelect(item.id)} />
+                                    </label>
+                                )}
+                                <MediaCard item={item} />
+                            </div>
+                        ))}
+                    </div>
+                )
             ) : (
                 <div className="empty">
                     <h2>{items.length === 0 ? 'Каталог пока пуст' : 'Ничего не нашлось'}</h2>
@@ -178,6 +354,21 @@ export function MediaPage() {
                 </button>
             )}
             {showCollections && <CollectionsDialog onClose={() => setShowCollections(false)} />}
+            {confirmBatchDelete && (
+                <Dialog title={`Удалить ${plural(selectedIds.length, 'запись', 'записи', 'записей')}?`}
+                    onClose={() => setConfirmBatchDelete(false)}>
+                    <p>Выбранные записи, их оценки, заметки и постеры исчезнут навсегда.</p>
+                    <div className="actions">
+                        <button type="button" className="button button-danger" disabled={batchPending}
+                            onClick={() => void batchDelete()}>
+                            {batchPending ? 'Удаляем…' : 'Удалить'}
+                        </button>
+                        <button type="button" className="button button-ghost" onClick={() => setConfirmBatchDelete(false)}>
+                            Отмена
+                        </button>
+                    </div>
+                </Dialog>
+            )}
         </section>
     )
 }

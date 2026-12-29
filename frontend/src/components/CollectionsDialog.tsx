@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { errorText, plural } from '../lib/text'
+import { generateShareToken } from '../services/collections'
 import { useStore } from '../store/context'
 import type { Collection } from '../types/media'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 
-// Управление личными подборками: создание, переименование и удаление.
+// Управление личными подборками: создание, редактирование, удаление и публичная ссылка.
 export function CollectionsDialog({ onClose }: { onClose: () => void }) {
-    const { collections, createCollection, updateCollection, deleteCollection, notify } = useStore()
+    const {
+        isDemo, collections, createCollection, updateCollection,
+        setCollectionSharing, deleteCollection, notify,
+    } = useStore()
     const [editing, setEditing] = useState<Collection | null>(null)
     const [name, setName] = useState('')
     const [description, setDescription] = useState('')
@@ -67,6 +71,52 @@ export function CollectionsDialog({ onClose }: { onClose: () => void }) {
         }
     }
 
+    async function toggleShare(col: Collection) {
+        if (pending) return
+        if (isDemo) {
+            notify('info', 'Публичные ссылки доступны после входа в аккаунт')
+            return
+        }
+        setPending(true)
+        try {
+            const nextToken = col.shareToken ? null : generateShareToken()
+            const updated = await setCollectionSharing(col.id, nextToken, nextToken ? col.shareNotes : false)
+            if (updated.shareToken) {
+                const url = `${window.location.origin}/share/${updated.shareToken}`
+                await navigator.clipboard?.writeText(url).catch(() => undefined)
+                notify('success', 'Ссылка скопирована', 'Поделитесь ею с друзьями — вход не требуется')
+            } else {
+                notify('info', 'Доступ по ссылке закрыт')
+            }
+        } catch (err: unknown) {
+            setError(errorText(err, 'Не удалось изменить доступ.'))
+        } finally {
+            setPending(false)
+        }
+    }
+
+    async function toggleShareNotes(col: Collection) {
+        if (pending || !col.shareToken) return
+        setPending(true)
+        try {
+            await setCollectionSharing(col.id, col.shareToken, !col.shareNotes)
+        } catch (err: unknown) {
+            setError(errorText(err, 'Не удалось обновить настройку.'))
+        } finally {
+            setPending(false)
+        }
+    }
+
+    async function copyShareUrl(token: string) {
+        const url = `${window.location.origin}/share/${token}`
+        try {
+            await navigator.clipboard.writeText(url)
+            notify('success', 'Ссылка скопирована')
+        } catch {
+            notify('info', 'Ссылка подборки', url)
+        }
+    }
+
     return (
         <Dialog title="Мои подборки" onClose={onClose}>
             <form className="collection-form" onSubmit={(event) => void handleSubmit(event)} noValidate>
@@ -96,24 +146,45 @@ export function CollectionsDialog({ onClose }: { onClose: () => void }) {
             {collections.length > 0 ? (
                 <ul className="collection-list">
                     {collections.map((col) => (
-                        <li key={col.id}>
-                            <div>
-                                <b>{col.name}</b>
-                                <span className="hint">
-                                    {plural(col.mediaIds.length, 'запись', 'записи', 'записей')}
-                                    {col.description ? ` · ${col.description}` : ''}
-                                </span>
+                        <li key={col.id} className="collection-row">
+                            <div className="collection-row-top">
+                                <div>
+                                    <b>{col.name}</b>
+                                    <span className="hint">
+                                        {plural(col.mediaIds.length, 'запись', 'записи', 'записей')}
+                                        {col.description ? ` · ${col.description}` : ''}
+                                    </span>
+                                </div>
+                                <div className="collection-actions">
+                                    <button type="button" className="button button-small button-ghost"
+                                        title={col.shareToken ? 'Закрыть общий доступ' : 'Поделиться ссылкой'}
+                                        aria-label={col.shareToken ? `Закрыть доступ к «${col.name}»` : `Поделиться «${col.name}»`}
+                                        disabled={pending} onClick={() => void toggleShare(col)}>
+                                        <Icon name="share" size={16} />
+                                    </button>
+                                    <button type="button" className="link" disabled={pending} onClick={() => startEdit(col)}>
+                                        Изменить
+                                    </button>
+                                    <button type="button" className="button button-small button-ghost"
+                                        aria-label={`Удалить подборку «${col.name}»`} disabled={pending}
+                                        onClick={() => void handleDelete(col)}>
+                                        <Icon name="trash" size={16} />
+                                    </button>
+                                </div>
                             </div>
-                            <div className="collection-actions">
-                                <button type="button" className="link" disabled={pending} onClick={() => startEdit(col)}>
-                                    Изменить
-                                </button>
-                                <button type="button" className="button button-small button-ghost"
-                                    aria-label={`Удалить подборку «${col.name}»`} disabled={pending}
-                                    onClick={() => void handleDelete(col)}>
-                                    <Icon name="trash" size={16} />
-                                </button>
-                            </div>
+                            {col.shareToken && (
+                                <div className="collection-share-bar">
+                                    <button type="button" className="button button-small button-outline"
+                                        onClick={() => void copyShareUrl(col.shareToken!)}>
+                                        <Icon name="copy" size={14} /> Копировать ссылку
+                                    </button>
+                                    <label className="checkbox checkbox-compact">
+                                        <input type="checkbox" checked={col.shareNotes} disabled={pending}
+                                            onChange={() => void toggleShareNotes(col)} />
+                                        Показывать заметки
+                                    </label>
+                                </div>
+                            )}
                         </li>
                     ))}
                 </ul>

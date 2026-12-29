@@ -9,8 +9,10 @@ import {
     deleteCollection as apiDeleteCollection,
     getCollections,
     setCollectionMembership,
+    setCollectionSharing as apiSetCollectionSharing,
     updateCollection as apiUpdateCollection,
 } from '../services/collections'
+import { getYearlyGoal, saveYearlyGoal } from '../services/goals'
 import {
     clearAllUserData, createMediaEntry, deleteMediaEntry, getMediaEntries, updateMediaEntry,
 } from '../services/media'
@@ -25,6 +27,7 @@ const toastIcons: Record<ToastKind, string> = { success: '✓', error: '✕', in
 
 // Ссылки на постеры живут 6 часов, обновляем их раз в 5.
 const linksRefreshMs = 5 * 60 * 60 * 1000
+const currentYear = new Date().getFullYear()
 
 export function ToastList({ toasts, onClose }: { toasts: Toast[]; onClose: (id: number) => void }) {
     return (
@@ -51,6 +54,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
     const userId = session.user.id
     const [items, setItems] = useState<MediaItem[]>([])
     const [collections, setCollections] = useState<Collection[]>([])
+    const [yearlyGoal, setYearlyGoalState] = useState<number | null>(null)
     const [load, setLoad] = useState<ItemsLoad>({ status: 'loading' })
     const [attempt, setAttempt] = useState(0)
     const [posterLinks, setPosterLinks] = useState<Record<string, string>>({})
@@ -62,11 +66,16 @@ export function StoreProvider({ session, children }: { session: Session; childre
 
     useEffect(() => {
         let active = true
-        Promise.all([getMediaEntries(), getCollections().catch(() => [] as Collection[])])
-            .then(([loadedItems, loadedCollections]) => {
+        Promise.all([
+            getMediaEntries(),
+            getCollections().catch(() => [] as Collection[]),
+            getYearlyGoal(currentYear).catch(() => null),
+        ])
+            .then(([loadedItems, loadedCollections, loadedGoal]) => {
                 if (!active) return
                 setItems(loadedItems)
                 setCollections(loadedCollections)
+                setYearlyGoalState(loadedGoal)
                 setLoad({ status: 'success' })
             })
             .catch((error: unknown) => {
@@ -158,6 +167,11 @@ export function StoreProvider({ session, children }: { session: Session; childre
             setPosterLinks({})
         }
 
+        async function setYearlyGoal(target: number | null) {
+            const saved = await saveYearlyGoal(currentYear, target)
+            setYearlyGoalState(saved)
+        }
+
         async function createCollection(draft: CollectionDraft) {
             const created = await apiCreateCollection(draft)
             setCollections((current) => [...current, created])
@@ -166,6 +180,12 @@ export function StoreProvider({ session, children }: { session: Session; childre
 
         async function updateCollection(id: string, draft: CollectionDraft) {
             const updated = await apiUpdateCollection(id, draft)
+            setCollections((current) => current.map((col) => col.id === id ? updated : col))
+            return updated
+        }
+
+        async function setCollectionSharing(id: string, shareToken: string | null, shareNotes: boolean) {
+            const updated = await apiSetCollectionSharing(id, shareToken, shareNotes)
             setCollections((current) => current.map((col) => col.id === id ? updated : col))
             return updated
         }
@@ -192,6 +212,8 @@ export function StoreProvider({ session, children }: { session: Session; childre
             isDemo: false,
             items,
             collections,
+            yearlyGoal,
+            setYearlyGoal,
             load,
             genres: genresLoad.status === 'success' ? genresLoad.data : [],
             posterLinks,
@@ -200,10 +222,10 @@ export function StoreProvider({ session, children }: { session: Session; childre
                 setAttempt((value) => value + 1)
             },
             create, update, setPoster, remove, clearAll,
-            createCollection, updateCollection, deleteCollection, toggleCollectionItem,
+            createCollection, updateCollection, setCollectionSharing, deleteCollection, toggleCollectionItem,
             notify,
         }
-    }, [userId, session.user.email, items, collections, load, genresLoad, posterLinks, notify])
+    }, [userId, session.user.email, items, collections, yearlyGoal, load, genresLoad, posterLinks, notify])
 
     return (
         <StoreContext value={store}>

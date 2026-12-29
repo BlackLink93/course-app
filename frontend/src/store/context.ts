@@ -12,6 +12,8 @@ export type Store = {
     exitDemo?: () => void
     items: MediaItem[]
     collections: Collection[]
+    yearlyGoal: number | null
+    setYearlyGoal: (target: number | null) => Promise<void>
     load: ItemsLoad
     genres: Genre[]
     posterLinks: Record<string, string>
@@ -24,6 +26,7 @@ export type Store = {
     clearAll: () => Promise<void>
     createCollection: (draft: CollectionDraft) => Promise<Collection>
     updateCollection: (id: string, draft: CollectionDraft) => Promise<Collection>
+    setCollectionSharing: (id: string, shareToken: string | null, shareNotes: boolean) => Promise<Collection>
     deleteCollection: (id: string) => Promise<void>
     toggleCollectionItem: (collectionId: string, mediaId: string, include: boolean) => Promise<void>
     notify: (kind: ToastKind, title: string, text?: string) => void

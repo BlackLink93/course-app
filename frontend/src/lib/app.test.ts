@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { parseExternalCsv } from './csvImport'
+import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
+import { formatMinutes, getProgress, plural } from './text'
+
+describe('text helpers', () => {
+    it('declines Russian plurals properly', () => {
+        expect(plural(1, 'фильм', 'фильма', 'фильмов')).toBe('1 фильм')
+        expect(plural(2, 'фильм', 'фильма', 'фильмов')).toBe('2 фильма')
+        expect(plural(5, 'фильм', 'фильма', 'фильмов')).toBe('5 фильмов')
+        expect(plural(11, 'фильм', 'фильма', 'фильмов')).toBe('11 фильмов')
+        expect(plural(21, 'фильм', 'фильма', 'фильмов')).toBe('21 фильм')
+    })
+
+    it('formats minutes to hours and minutes', () => {
+        expect(formatMinutes(45)).toBe('45 мин')
+        expect(formatMinutes(120)).toBe('2 ч')
+        expect(formatMinutes(155)).toBe('2 ч 35 мин')
+    })
+
+    it('calculates progress for movies and series', () => {
+        const items = createDemoItems()
+        const series = items.find((i) => i.kind === 'series' && i.status === 'watching')!
+        expect(getProgress(series).text).toContain('2 сезон, 4 серия из 10')
+        expect(getProgress(series).share).toBeCloseTo(0.4)
+
+        const movie = items.find((i) => i.kind === 'movie' && i.status === 'watching')!
+        expect(getProgress(movie).text).toBe('осталось 45 мин')
+        expect(getProgress(movie).share).toBeCloseTo(0.55)
+    })
+})
+
+describe('parseExternalCsv', () => {
+    it('parses Letterboxd CSV and converts 5-star ratings to 10-point scale', () => {
+        const csv = [
+            'Date,Name,Year,Letterboxd URI,Rating',
+            '2026-03-10,Interstellar,2014,https://boxd.it/1,4.5',
+            '2026-03-12,"Dune, Part Two",2024,https://boxd.it/2,5',
+        ].join('\n')
+        const result = parseExternalCsv(csv)
+        expect(result.source).toBe('Letterboxd')
+        expect(result.items).toHaveLength(2)
+        expect(result.items[0].title).toBe('Interstellar')
+        expect(result.items[0].rating).toBe(9)
+        expect(result.items[0].watchedOn).toBe('2026-03-10')
+        expect(result.items[1].title).toBe('Dune, Part Two')
+        expect(result.items[1].rating).toBe(10)
+    })
+
+    it('parses Kinopoisk semicolon CSV with Russian headers and dates', () => {
+        const csv = [
+            'Название;Оригинальное название;Год;Моя оценка;Жанры;Дата оценки;Тип',
+            'Начало;Inception;2010;9;Фантастика, Триллер;15.05.2026;Фильм',
+            'Во все тяжкие;Breaking Bad;2008;10;Криминал, Драма;20.06.2026;Сериал',
+        ].join('\n')
+        const result = parseExternalCsv(csv)
+        expect(result.items).toHaveLength(2)
+        expect(result.items[0].genre).toBe('sci-fi')
+        expect(result.items[0].extraGenres).toEqual(['thriller'])
+        expect(result.items[0].watchedOn).toBe('2026-05-15')
+        expect(result.items[1].kind).toBe('series')
+    })
+
+    it('rejects CSV without a title column', () => {
+        expect(() => parseExternalCsv('Foo,Bar\n1,2')).toThrow(/названием/i)
+    })
+})
+
+describe('calculateLocalStats', () => {
+    it('computes series stats, vsTmdb comparison, days heatmap, and year filter', () => {
+        const items = createDemoItems()
+        const all = calculateLocalStats(items, demoGenres, 'all')
+        expect(all.watched).toBeGreaterThan(0)
+        expect(all.seriesEpisodes).toBeGreaterThan(0)
+        expect(all.vsTmdb.count).toBeGreaterThan(0)
+        expect(Object.keys(all.days).length).toBeGreaterThan(0)
+        expect(all.years.length).toBeGreaterThan(0)
+
+        const seriesOnly = calculateLocalStats(items, demoGenres, 'series')
+        expect(seriesOnly.seriesMinutes).toBeGreaterThan(0)
+    })
+})

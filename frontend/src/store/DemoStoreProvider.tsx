@@ -8,8 +8,9 @@ import { ToastList } from './StoreProvider'
 
 type Toast = { id: number; kind: ToastKind; title: string; text?: string }
 
-const storageItemsKey = 'kinovecher-demo-items-v1'
-const storageCollectionsKey = 'kinovecher-demo-collections-v1'
+const storageItemsKey = 'kinovecher-demo-items-v2'
+const storageCollectionsKey = 'kinovecher-demo-collections-v2'
+const storageGoalKey = 'kinovecher-demo-goal-v1'
 
 function readSaved<T>(key: string, fallback: () => T): T {
     try {
@@ -27,20 +28,23 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
     const [collections, setCollections] = useState<Collection[]>(() =>
         readSaved(storageCollectionsKey, createDemoCollections),
     )
+    const [yearlyGoal, setYearlyGoalState] = useState<number | null>(() =>
+        readSaved<number | null>(storageGoalKey, () => 25),
+    )
     const [posterLinks, setPosterLinks] = useState<Record<string, string>>({})
     const [toasts, setToasts] = useState<Toast[]>([])
 
     useEffect(() => {
-        try {
-            sessionStorage.setItem(storageItemsKey, JSON.stringify(items))
-        } catch { /* ignore */ }
+        try { sessionStorage.setItem(storageItemsKey, JSON.stringify(items)) } catch { /* ignore */ }
     }, [items])
 
     useEffect(() => {
-        try {
-            sessionStorage.setItem(storageCollectionsKey, JSON.stringify(collections))
-        } catch { /* ignore */ }
+        try { sessionStorage.setItem(storageCollectionsKey, JSON.stringify(collections)) } catch { /* ignore */ }
     }, [collections])
+
+    useEffect(() => {
+        try { sessionStorage.setItem(storageGoalKey, JSON.stringify(yearlyGoal)) } catch { /* ignore */ }
+    }, [yearlyGoal])
 
     const notify = useCallback((kind: ToastKind, title: string, text?: string) => {
         const id = Date.now() + Math.random()
@@ -115,6 +119,10 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             setCollections([])
         }
 
+        async function setYearlyGoal(target: number | null) {
+            setYearlyGoalState(target)
+        }
+
         async function createCollection(draft: CollectionDraft) {
             const name = draft.name.trim()
             if (collections.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
@@ -125,6 +133,8 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
                 name,
                 description: draft.description.trim(),
                 mediaIds: [],
+                shareToken: null,
+                shareNotes: false,
                 createdAt: new Date().toISOString(),
             }
             setCollections((current) => [...current, created])
@@ -140,6 +150,17 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             setCollections((current) => current.map((col) => {
                 if (col.id !== id) return col
                 result = { ...col, name, description: draft.description.trim() }
+                return result
+            }))
+            if (!result) throw new Error('Подборка не найдена.')
+            return result
+        }
+
+        async function setCollectionSharing(id: string, shareToken: string | null, shareNotes: boolean) {
+            let result: Collection | null = null
+            setCollections((current) => current.map((col) => {
+                if (col.id !== id) return col
+                result = { ...col, shareToken, shareNotes }
                 return result
             }))
             if (!result) throw new Error('Подборка не найдена.')
@@ -168,23 +189,27 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
                 try {
                     sessionStorage.removeItem(storageItemsKey)
                     sessionStorage.removeItem(storageCollectionsKey)
+                    sessionStorage.removeItem(storageGoalKey)
                 } catch { /* ignore */ }
                 onExit()
             },
             items,
             collections,
+            yearlyGoal,
+            setYearlyGoal,
             load: { status: 'success' },
             genres: demoGenres,
             posterLinks,
             reload: () => {
                 setItems(createDemoItems())
                 setCollections(createDemoCollections())
+                setYearlyGoalState(25)
             },
             create, update, setPoster, remove, clearAll,
-            createCollection, updateCollection, deleteCollection, toggleCollectionItem,
+            createCollection, updateCollection, setCollectionSharing, deleteCollection, toggleCollectionItem,
             notify,
         }
-    }, [items, collections, posterLinks, notify, onExit])
+    }, [items, collections, yearlyGoal, posterLinks, notify, onExit])
 
     return (
         <StoreContext value={store}>

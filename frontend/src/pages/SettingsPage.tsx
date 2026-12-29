@@ -8,7 +8,7 @@ import { authErrorText, minPasswordLength } from '../lib/authErrors'
 import { parseExternalCsv } from '../lib/csvImport'
 import { supabase } from '../lib/supabase'
 import { errorText, plural, today } from '../lib/text'
-import { findPosters } from '../services/catalog'
+import { enrichEntries, findPosters } from '../services/catalog'
 import { importMedia } from '../services/media'
 import { useStore } from '../store/context'
 
@@ -69,10 +69,14 @@ export function SettingsPage() {
     const [params] = useSearchParams()
     const [importing, setImporting] = useState(false)
     const [searching, setSearching] = useState(false)
+    const [enriching, setEnriching] = useState(false)
     const [confirmClear, setConfirmClear] = useState(false)
     const [clearing, setClearing] = useState(false)
-    const slow = useSlow(importing || searching)
+    const slow = useSlow(importing || searching || enriching)
     const withoutPoster = items.filter((item) => !item.posterPath && !item.tmdbPoster)
+    const needsEnrich = items.filter((item) =>
+        !item.tmdbId || item.tmdbRating === null || !item.director || !item.originalTitle || item.runtime === null,
+    )
 
     function exportBackup() {
         const data = items.map((item) =>
@@ -161,8 +165,22 @@ export function SettingsPage() {
         } catch (error: unknown) {
             notify('error', 'Постеры не загружены', errorText(error, 'Попробуйте ещё раз.'))
         } finally {
-            // Часть постеров могла найтись и до ошибки.
             setSearching(false)
+            reload()
+        }
+    }
+
+    async function enrichAll() {
+        setEnriching(true)
+        const total = needsEnrich.length
+        try {
+            const updated = await enrichEntries(needsEnrich.map((item) => item.id))
+            notify('success', `Обновлено записей: ${updated}`,
+                updated < total ? `Не удалось сопоставить: ${total - updated}` : undefined)
+        } catch (error: unknown) {
+            notify('error', 'Не удалось обновить метаданные', errorText(error, 'Попробуйте ещё раз.'))
+        } finally {
+            setEnriching(false)
             reload()
         }
     }
@@ -201,21 +219,32 @@ export function SettingsPage() {
             </section>
 
             <section>
-                <h2>Постеры</h2>
+                <h2>Постеры и данные TMDB</h2>
                 <p>
                     {isDemo
-                        ? 'В демо-режиме используются встроенные иллюстрации по жанрам. Поиск постеров в TMDB доступен после входа.'
-                        : withoutPoster.length === 0
-                            ? 'У всех записей есть постер.'
-                            : `Без настоящего постера: ${plural(withoutPoster.length, 'запись', 'записи', 'записей')}. Сайт поищет их по названию и году.`}
+                        ? 'В демо-режиме используются встроенные иллюстрации по жанрам. Поиск постеров и метаданных в TMDB доступен после входа.'
+                        : needsEnrich.length === 0 && withoutPoster.length === 0
+                            ? 'У всех записей есть постеры и полные метаданные из TMDB.'
+                            : `Без постера: ${withoutPoster.length}. Неполные данные TMDB (режиссёр, актёры, рейтинг): ${needsEnrich.length}.`}
                 </p>
-                {!isDemo && withoutPoster.length > 0 && (
-                    <button type="button" className="button button-outline" disabled={searching} onClick={() => void fillPosters()}>
-                        {searching ? 'Ищем…' : 'Найти постеры'}
-                    </button>
+                {!isDemo && (withoutPoster.length > 0 || needsEnrich.length > 0) && (
+                    <div className="actions">
+                        {needsEnrich.length > 0 && (
+                            <button type="button" className="button button-outline" disabled={enriching || searching}
+                                onClick={() => void enrichAll()}>
+                                {enriching ? 'Обновляем…' : 'Дозаполнить метаданные из TMDB'}
+                            </button>
+                        )}
+                        {withoutPoster.length > 0 && (
+                            <button type="button" className="button button-outline" disabled={searching || enriching}
+                                onClick={() => void fillPosters()}>
+                                {searching ? 'Ищем…' : 'Найти только постеры'}
+                            </button>
+                        )}
+                    </div>
                 )}
                 <p className="hint">
-                    Постеры и описания: <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a>.
+                    Постеры, описания и площадки: <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a>.
                     This product uses the TMDB API but is not endorsed or certified by TMDB.
                 </p>
             </section>
