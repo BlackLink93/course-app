@@ -4,9 +4,12 @@ import cors from 'cors'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { requireUser } from './auth.js'
-import { findPoster, getCatalogDetails, searchCatalog } from './catalog.js'
+import { findMatch, getCatalogDetails, searchCatalog } from './catalog.js'
 import { frontendOrigin, tmdbToken } from './config.js'
-import { createUserClient, fillPosters, importMedia, insertMedia, loadMediaForSummary, loadTrailer } from './database.js'
+import {
+    createUserClient, fillPosters, importMedia, insertMedia,
+    loadMediaForSummary, loadRecommendations, loadTrailer,
+} from './database.js'
 import { calculateMediaSummary } from './summary.js'
 import {
     HttpError, isUuid, parseCreateMedia, parseImport, parsePosterIds, parseSearch, parseSummaryKind,
@@ -67,9 +70,13 @@ app.get('/api/summary', requireUser, userLimit, async (request, response) => {
 // Создание записи. 201 — «создано».
 app.post('/api/media', requireUser, userLimit, smallJson, async (request, response) => {
     const input = parseCreateMedia(request.body)
-    // Фильм ввели вручную — пробуем найти постер. Не вышло — сохраняем без него.
-    if (!input.tmdbPoster && tmdbToken) {
-        input.tmdbPoster = await findPoster(input.title, input.year, input.kind).catch(() => null)
+    // Фильм ввели вручную — пробуем найти постер и tmdbId. Не вышло — сохраняем без них.
+    if ((!input.tmdbPoster || !input.tmdbId) && tmdbToken) {
+        const match = await findMatch(input.title, input.year, input.kind, input.tmdbPoster).catch(() => null)
+        if (match) {
+            input.tmdbPoster ??= match.poster
+            input.tmdbId ??= match.id
+        }
     }
     const { token, userId } = response.locals.auth
     const supabase = createUserClient(token)
@@ -116,6 +123,14 @@ app.get('/api/media/:id/trailer', requireUser, userLimit, async (request, respon
     if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
     const { token } = response.locals.auth
     response.status(200).json({ data: await loadTrailer(createUserClient(token), id) })
+})
+
+// Похожие фильмы и сериалы из TMDB.
+app.get('/api/media/:id/recommendations', requireUser, userLimit, async (request, response) => {
+    const { id } = request.params
+    if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    const { token } = response.locals.auth
+    response.status(200).json({ data: await loadRecommendations(createUserClient(token), id) })
 })
 
 // Любой другой адрес — 404.

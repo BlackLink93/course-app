@@ -5,6 +5,10 @@ export function isPosterPath(value: unknown): value is string {
     return typeof value === 'string' && value.length <= 100 && posterPattern.test(value)
 }
 
+export function getMaxYear(): number {
+    return Math.min(2100, new Date().getFullYear() + 5)
+}
+
 // Ошибка с HTTP-кодом. fields — пояснения к отдельным полям формы.
 export class HttpError extends Error {
     constructor(
@@ -17,15 +21,19 @@ export class HttpError extends Error {
     }
 }
 
+export type WatchStatus = 'planned' | 'watching' | 'watched' | 'dropped'
+
 // Новая запись, которую принимает сервер. Владельца здесь нет.
 export type CreateMediaInput = {
     title: string
+    originalTitle: string
     description: string
     kind: 'movie' | 'series'
-    status: 'planned' | 'watching' | 'watched'
+    status: WatchStatus
     year: number
     rating: number | null
     genre: string
+    extraGenres: string[]
     favorite: boolean
     note: string
     watchedOn: string | null
@@ -36,13 +44,21 @@ export type CreateMediaInput = {
     seasonEpisodes: number | null
     watchUrl: string | null
     tmdbPoster: string | null
+    tmdbId: number | null
+    tmdbRating: number | null
+    director: string
+    cast: string
+    rewatchCount: number
 }
 
 const allowedFields = [
-    'title', 'description', 'kind', 'status', 'year', 'rating', 'genre', 'favorite',
-    'note', 'watchedOn', 'runtime', 'position', 'season', 'episode', 'seasonEpisodes', 'watchUrl',
-    'tmdbPoster',
+    'title', 'originalTitle', 'description', 'kind', 'status', 'year', 'rating',
+    'genre', 'extraGenres', 'favorite', 'note', 'watchedOn', 'runtime', 'position',
+    'season', 'episode', 'seasonEpisodes', 'watchUrl', 'tmdbPoster',
+    'tmdbId', 'tmdbRating', 'director', 'cast', 'rewatchCount',
 ]
+
+const allowedStatuses: WatchStatus[] = ['planned', 'watching', 'watched', 'dropped']
 
 function isWholeNumber(value: unknown, min: number, max: number): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
@@ -75,21 +91,44 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     }
 
     const title = typeof body.title === 'string' ? body.title.trim() : ''
+    const originalTitle = typeof (body.originalTitle ?? '') === 'string'
+        ? String(body.originalTitle ?? '').trim() : null
     const description = typeof body.description === 'string' ? body.description.trim() : null
     const note = typeof (body.note ?? '') === 'string' ? String(body.note ?? '').trim() : null
+    const director = typeof (body.director ?? '') === 'string'
+        ? String(body.director ?? '').trim() : null
+    const cast = typeof (body.cast ?? '') === 'string'
+        ? String(body.cast ?? '').trim() : null
     const genre = typeof body.genre === 'string' ? body.genre.trim() : ''
     const { kind, status, year, favorite } = body
+    const maxYear = getMaxYear()
 
     if (title.length < 1 || title.length > 150) fields.title = 'От 1 до 150 символов'
+    if (originalTitle === null || originalTitle.length > 150) {
+        fields.originalTitle = 'Не длиннее 150 символов'
+    }
     if (description === null || description.length > 500) fields.description = 'Не длиннее 500 символов'
     if (note === null || note.length > 2000) fields.note = 'Не длиннее 2000 символов'
+    if (director === null || director.length > 150) fields.director = 'Не длиннее 150 символов'
+    if (cast === null || cast.length > 300) fields.cast = 'Не длиннее 300 символов'
     if (kind !== 'movie' && kind !== 'series') fields.kind = 'Неизвестный тип'
-    if (status !== 'planned' && status !== 'watching' && status !== 'watched') {
+    if (typeof status !== 'string' || !allowedStatuses.includes(status as WatchStatus)) {
         fields.status = 'Неизвестный статус'
     }
-    if (!isWholeNumber(year, 1888, 2100)) fields.year = 'Год от 1888 до 2100'
+    if (!isWholeNumber(year, 1888, maxYear)) fields.year = `Год от 1888 до ${maxYear}`
     if (genre === '') fields.genre = 'Выберите жанр'
     if (typeof favorite !== 'boolean') fields.favorite = 'Ожидается true или false'
+
+    let extraGenres: string[] = []
+    if (body.extraGenres !== undefined && body.extraGenres !== null) {
+        if (!Array.isArray(body.extraGenres) || body.extraGenres.length > 5 ||
+            !body.extraGenres.every((item) => typeof item === 'string' && item.trim() !== '')) {
+            fields.extraGenres = 'До 5 дополнительных жанров'
+        } else {
+            extraGenres = [...new Set(body.extraGenres.map((item) => item.trim()))]
+                .filter((id) => id !== genre)
+        }
+    }
 
     const watchedOn = body.watchedOn ?? null
     if (watchedOn !== null && !isDate(watchedOn)) fields.watchedOn = 'Дата в виде ГГГГ-ММ-ДД'
@@ -114,13 +153,33 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     const season = optionalNumber('season', 1, 100)
     const episode = optionalNumber('episode', 0, 2000)
     const seasonEpisodes = optionalNumber('seasonEpisodes', 1, 2000)
+    const tmdbId = optionalNumber('tmdbId', 1, 2_000_000_000)
+    const rewatchCount = optionalNumber('rewatchCount', 0, 999) ?? 0
+
+    let tmdbRating: number | null = null
+    if (body.tmdbRating !== undefined && body.tmdbRating !== null) {
+        if (typeof body.tmdbRating === 'number' && Number.isFinite(body.tmdbRating) &&
+            body.tmdbRating >= 0 && body.tmdbRating <= 10) {
+            tmdbRating = Math.round(body.tmdbRating * 10) / 10
+        } else {
+            fields.tmdbRating = 'Число от 0 до 10'
+        }
+    }
+
+    if (runtime !== null && position !== null && position > runtime) {
+        fields.position = 'Не больше длительности фильма'
+    }
+    if (seasonEpisodes !== null && episode !== null && episode > seasonEpisodes) {
+        fields.episode = 'Не больше числа серий в сезоне'
+    }
 
     if (Object.keys(fields).length > 0) {
         throw new HttpError(400, 'VALIDATION_ERROR', 'Проверьте поля записи', fields)
     }
     return {
-        title, description, kind, status, year, rating, genre, favorite, note,
-        watchedOn, runtime, position, season, episode, seasonEpisodes, watchUrl, tmdbPoster,
+        title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
+        favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
+        watchUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
     } as CreateMediaInput
 }
 

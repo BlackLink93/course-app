@@ -40,7 +40,13 @@ test('защитные заголовки и точный CORS', async () => {
 })
 
 test('без токена — 401 на всех личных маршрутах', async () => {
-    for (const [method, path] of [['GET', '/api/summary'], ['POST', '/api/media'], ['POST', '/api/media/import']]) {
+    const routes = [
+        ['GET', '/api/summary'],
+        ['POST', '/api/media'],
+        ['POST', '/api/media/import'],
+        ['GET', '/api/media/00000000-0000-0000-0000-000000000001/recommendations'],
+    ]
+    for (const [method, path] of routes) {
         const response = await fetch(base + path, { method })
         assert.equal(response.status, 401, path)
     }

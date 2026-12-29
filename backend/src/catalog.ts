@@ -15,13 +15,18 @@ export type CatalogItem = {
     originalTitle: string
     year: number | null
     poster: string | null
+    tmdbRating?: number | null
 }
 
 // Данные для заполнения формы.
 export type CatalogDetails = CatalogItem & {
     genre: string | null
+    genres: string[]
     description: string
     runtime: number | null
+    tmdbRating: number | null
+    director: string
+    cast: string
     // Сколько серий в каждом сезоне: ключ — номер сезона.
     seasons: Record<string, number>
 }
@@ -36,6 +41,12 @@ type TmdbItem = {
     release_date?: string
     first_air_date?: string
     poster_path?: string | null
+    vote_average?: number
+    vote_count?: number
+}
+type TmdbCredits = {
+    crew?: { job?: string; name?: string }[]
+    cast?: { name?: string }[]
 }
 type TmdbDetails = TmdbItem & {
     overview?: string
@@ -43,6 +54,8 @@ type TmdbDetails = TmdbItem & {
     runtime?: number | null
     episode_run_time?: number[]
     seasons?: { season_number: number; episode_count: number }[]
+    created_by?: { name?: string }[]
+    credits?: TmdbCredits
 }
 
 // Жанр TMDB → id жанра в нашей таблице genres.
@@ -52,6 +65,32 @@ const genres: Record<number, string> = {
     27: 'horror', 9648: 'detective', 10749: 'romance', 878: 'sci-fi',
     53: 'thriller', 10752: 'war', 10759: 'action', 10762: 'family',
     10765: 'sci-fi', 10768: 'war',
+}
+
+// Лёгкий кэш ответов TMDB в памяти: ускоряет подсказки, детали, трейлеры и рекомендации.
+type CacheEntry = { value: unknown; expiresAt: number }
+const cache = new Map<string, CacheEntry>()
+const maxCacheEntries = 500
+const searchTtlMs = 15 * 60 * 1000
+const detailsTtlMs = 30 * 60 * 1000
+
+export function clearCatalogCache(): void {
+    cache.clear()
+}
+
+async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+    const now = Date.now()
+    const hit = cache.get(key)
+    if (hit && hit.expiresAt > now) {
+        return hit.value as T
+    }
+    const value = await load()
+    if (cache.size >= maxCacheEntries) {
+        const oldest = cache.keys().next().value
+        if (oldest !== undefined) cache.delete(oldest)
+    }
+    cache.set(key, { value, expiresAt: now + ttlMs })
+    return value
 }
 
 async function request<T>(path: string, params: Record<string, string> = {}): Promise<T> {
@@ -77,6 +116,12 @@ async function request<T>(path: string, params: Record<string, string> = {}): Pr
     return await response.json() as T
 }
 
+function roundRating(item: TmdbItem): number | null {
+    if (typeof item.vote_average !== 'number' || !Number.isFinite(item.vote_average)) return null
+    if ((item.vote_count ?? 0) <= 0 || item.vote_average <= 0) return null
+    return Math.round(item.vote_average * 10) / 10
+}
+
 function toItem(item: TmdbItem, kind: Kind): CatalogItem {
     const date = (kind === 'movie' ? item.release_date : item.first_air_date) ?? ''
     return {
@@ -86,16 +131,19 @@ function toItem(item: TmdbItem, kind: Kind): CatalogItem {
         originalTitle: (kind === 'movie' ? item.original_title : item.original_name) ?? '',
         year: /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : null,
         poster: isPosterPath(item.poster_path) ? item.poster_path : null,
+        tmdbRating: roundRating(item),
     }
 }
 
 export async function searchCatalog(query: string): Promise<CatalogItem[]> {
-    const { results } = await request<{ results: TmdbItem[] }>('/search/multi', { query })
-    return results
-        .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
-        .map((item) => toItem(item, item.media_type === 'movie' ? 'movie' : 'series'))
-        .filter((item) => item.title !== '')
-        .slice(0, 6)
+    return cached(`search:${query.toLowerCase()}`, searchTtlMs, async () => {
+        const { results } = await request<{ results: TmdbItem[] }>('/search/multi', { query })
+        return results
+            .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+            .map((item) => toItem(item, item.media_type === 'movie' ? 'movie' : 'series'))
+            .filter((item) => item.title !== '')
+            .slice(0, 6)
+    })
 }
 
 // Описание до 500 символов, по возможности целыми предложениями.
@@ -107,22 +155,45 @@ export function shorten(text: string, limit = 500): string {
     return sentence > limit / 2 ? cut.slice(0, sentence + 1) : `${cut.slice(0, cut.lastIndexOf(' '))}…`
 }
 
+function joinNames(names: (string | undefined)[], limit: number, maxLength: number): string {
+    const unique = [...new Set(names.map((name) => name?.trim() ?? '').filter(Boolean))].slice(0, limit)
+    return unique.join(', ').slice(0, maxLength)
+}
+
 export async function getCatalogDetails(kind: Kind, id: number): Promise<CatalogDetails> {
-    const item = await request<TmdbDetails>(`/${kind === 'movie' ? 'movie' : 'tv'}/${id}`)
-    const ids = (item.genres ?? []).map((genre) => genre.id)
-    // Мультфильм остаётся мультфильмом, даже если в списке он не первый.
-    const genreId = ids.includes(16) ? 16 : ids.find((genre) => genres[genre])
-    const runtime = kind === 'movie' ? item.runtime : item.episode_run_time?.[0]
-    return {
-        ...toItem(item, kind),
-        genre: genreId ? genres[genreId] : null,
-        description: shorten(item.overview ?? ''),
-        runtime: runtime && runtime <= 1000 ? runtime : null,
-        // Сезон 0 — это спецвыпуски, их не считаем.
-        seasons: Object.fromEntries((item.seasons ?? [])
-            .filter((season) => season.season_number > 0 && season.episode_count > 0)
-            .map((season) => [season.season_number, season.episode_count])),
-    }
+    return cached(`details:${kind}:${id}`, detailsTtlMs, async () => {
+        const item = await request<TmdbDetails>(
+            `/${kind === 'movie' ? 'movie' : 'tv'}/${id}`,
+            { append_to_response: 'credits' },
+        )
+        const ids = (item.genres ?? []).map((genre) => genre.id)
+        const mapped = [...new Set(ids.map((genre) => genres[genre]).filter(Boolean))]
+        // Мультфильм остаётся основным жанром, даже если в списке TMDB он не первый.
+        if (mapped.includes('animation') && mapped[0] !== 'animation') {
+            mapped.splice(mapped.indexOf('animation'), 1)
+            mapped.unshift('animation')
+        }
+        const runtime = kind === 'movie' ? item.runtime : item.episode_run_time?.[0]
+        const directors = kind === 'movie'
+            ? (item.credits?.crew ?? []).filter((person) => person.job === 'Director').map((person) => person.name)
+            : (item.created_by ?? []).map((person) => person.name)
+        const cast = (item.credits?.cast ?? []).map((person) => person.name)
+
+        return {
+            ...toItem(item, kind),
+            genre: mapped[0] ?? null,
+            genres: mapped.slice(0, 6),
+            description: shorten(item.overview ?? ''),
+            runtime: runtime && runtime <= 1000 ? runtime : null,
+            tmdbRating: roundRating(item),
+            director: joinNames(directors, 2, 150),
+            cast: joinNames(cast, 4, 300),
+            // Сезон 0 — это спецвыпуски, их не считаем.
+            seasons: Object.fromEntries((item.seasons ?? [])
+                .filter((season) => season.season_number > 0 && season.episode_count > 0)
+                .map((season) => [season.season_number, season.episode_count])),
+        }
+    })
 }
 
 function normalize(text: string): string {
@@ -136,6 +207,15 @@ export function pickMatch(items: CatalogItem[], title: string, year: number): Ca
         Math.abs(item.year - year) <= 1 &&
         (normalize(item.title) === wanted || normalize(item.originalTitle) === wanted))
     return matches.find((item) => item.year === year) ?? matches[0] ?? null
+}
+
+export async function findMatch(
+    title: string, year: number, kind: Kind, poster: string | null = null,
+): Promise<CatalogItem | null> {
+    const type = kind === 'movie' ? 'movie' : 'tv'
+    const { results } = await request<{ results: TmdbItem[] }>(`/search/${type}`, { query: title })
+    const items = results.map((item) => toItem(item, kind))
+    return items.find((item) => poster && item.poster === poster) ?? pickMatch(items, title, year)
 }
 
 export async function findPoster(title: string, year: number, kind: Kind): Promise<string | null> {
@@ -161,15 +241,41 @@ export function pickTrailer(videos: TmdbVideo[]): Trailer | null {
 }
 
 export async function findTrailer(
-    title: string, year: number, kind: Kind, poster: string | null,
+    title: string, year: number, kind: Kind, poster: string | null, tmdbId: number | null = null,
 ): Promise<Trailer | null> {
     const type = kind === 'movie' ? 'movie' : 'tv'
-    const { results } = await request<{ results: TmdbItem[] }>(`/search/${type}`, { query: title })
-    const items = results.map((item) => toItem(item, kind))
-    // Тот же постер — точно тот же фильм. Иначе сверяем название и год.
-    const match = items.find((item) => poster && item.poster === poster) ?? pickMatch(items, title, year)
-    if (!match) return null
-    const videos = await request<{ results: TmdbVideo[] }>(`/${type}/${match.id}/videos`,
-        { include_video_language: 'ru,en,null' })
-    return pickTrailer(videos.results)
+    let id = tmdbId
+    if (!id) {
+        const match = await findMatch(title, year, kind, poster)
+        if (!match) return null
+        id = match.id
+    }
+    return cached(`trailer:${type}:${id}`, detailsTtlMs, async () => {
+        const videos = await request<{ results: TmdbVideo[] }>(`/${type}/${id}/videos`,
+            { include_video_language: 'ru,en,null' })
+        return pickTrailer(videos.results)
+    })
+}
+
+export async function findRecommendations(
+    title: string, year: number, kind: Kind, poster: string | null, tmdbId: number | null = null,
+): Promise<{ items: CatalogItem[]; tmdbId: number | null }> {
+    const type = kind === 'movie' ? 'movie' : 'tv'
+    let id = tmdbId
+    if (!id) {
+        const match = await findMatch(title, year, kind, poster)
+        if (!match) return { items: [], tmdbId: null }
+        id = match.id
+    }
+    const items = await cached(`recs:${type}:${id}`, detailsTtlMs, async () => {
+        let { results } = await request<{ results: TmdbItem[] }>(`/${type}/${id}/recommendations`)
+        if (results.length === 0) {
+            ({ results } = await request<{ results: TmdbItem[] }>(`/${type}/${id}/similar`))
+        }
+        return results
+            .map((item) => toItem(item, kind))
+            .filter((item) => item.title !== '' && item.id !== id)
+            .slice(0, 8)
+    })
+    return { items, tmdbId: id }
 }

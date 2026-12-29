@@ -48,22 +48,25 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 - `title` — от 1 до 150 символов без пробелов по краям;
 - `description` — строка до 500 символов, может быть пустой;
 - `kind` — `movie` или `series`;
-- `status` — `planned`, `watching` или `watched`;
-- `year` — целое число от 1888 до 2100;
+- `status` — `planned`, `watching`, `watched` или `dropped`;
+- `year` — целое число от 1888 до текущего года + 5;
 - `rating` — целое число от 1 до 10 или `null`, если оценки нет;
-- `genre` — id жанра из таблицы `genres`;
+- `genre` — основной id жанра из таблицы `genres`;
 - `favorite` — `true` или `false`.
 
-Необязательные поля, без значения — `null` (у `note` — пустая строка):
+Необязательные поля, без значения — `null` (у строковых полей — `""`, у `extraGenres` — `[]`, у `rewatchCount` — `0`):
 
+- `originalTitle` — оригинальное название до 150 символов;
+- `extraGenres` — до 5 дополнительных id жанров;
+- `tmdbId`, `tmdbRating`, `director`, `cast`, `rewatchCount`;
 - `note` — личная заметка до 2000 символов;
 - `watchedOn` — дата просмотра `ГГГГ-ММ-ДД`;
 - `runtime` — длительность в минутах, 1–1000;
-- `position` — минута, на которой остановился, 0–1000;
+- `position` — минута, на которой остановился, 0–1000 (не больше `runtime`);
 - `watchUrl` — где смотреть: ссылка `https://` до 1000 символов;
 - `tmdbPoster` — имя картинки в TMDB, например `/abc123.jpg`. Если не передано,
-  сервер сам ищет постер по названию, году и типу;
-- `season`, `episode`, `seasonEpisodes` — сезон, просмотрено серий, серий в сезоне.
+  сервер сам ищет постер и `tmdbId` по названию, году и типу;
+- `season`, `episode`, `seasonEpisodes` — сезон, просмотрено серий (не больше `seasonEpisodes`), серий в сезоне.
 
 Другие поля, в том числе `owner_id`, не принимаются.
 
@@ -102,11 +105,23 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 
 ## GET /api/media/:id/trailer
 
-Трейлер к записи пользователя: ключ видео на YouTube. Сначала ищется русский.
+Трейлер к записи пользователя: ключ видео на YouTube. Если у записи сохранён
+`tmdb_id`, запрос идёт напрямую в TMDB без поиска. Сначала ищется русский.
 Если трейлера нет — `null`.
 
 ```
 200 { "data": { "key": "abcdefghijk", "russian": true } }
+404 { "error": { "code": "NOT_FOUND", "message": "Запись не найдена" } }
+503 { "error": { "code": "CATALOG_DISABLED", "message": "Кинобаза не подключена" } }
+```
+
+## GET /api/media/:id/recommendations
+
+Похожие фильмы или сериалы из TMDB (до 8 вариантов). Ответ кэшируется в памяти
+сервера. При первом совпадении сервер заодно сохраняет `tmdb_id` у записи.
+
+```
+200 { "data": [ { "id": 2, "kind": "movie", "title": "...", "originalTitle": "...", "year": 2020, "poster": "/xyz.jpg", "tmdbRating": 8.1 } ] }
 404 { "error": { "code": "NOT_FOUND", "message": "Запись не найдена" } }
 503 { "error": { "code": "CATALOG_DISABLED", "message": "Кинобаза не подключена" } }
 ```

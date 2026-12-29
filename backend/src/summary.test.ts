@@ -15,6 +15,12 @@ function media(part: Partial<SummaryMedia>): SummaryMedia {
 test('пустой список', () => {
     const result = calculateMediaSummary([])
     assert.equal(result.total, 0)
+    assert.equal(result.dropped, 0)
+    assert.equal(result.rewatches, 0)
+    assert.equal(result.seriesEpisodes, 0)
+    assert.equal(result.seriesMinutes, 0)
+    assert.equal(result.totalMinutes, 0)
+    assert.equal(result.watchedWithoutDate, 0)
     assert.equal(result.averageRating, null)
     assert.deepEqual(result.ratings, Array(10).fill(0))
     assert.deepEqual(result.best, [])
@@ -24,25 +30,41 @@ test('средняя только по просмотренным с оценк�
     const result = calculateMediaSummary([
         media({ rating: 8 }), media({ rating: 7 }), media({ rating: 7 }),
         media({ rating: null }), media({ status: 'planned', rating: 1 }),
+        media({ status: 'dropped', rating: 2 }),
     ])
-    assert.equal(result.total, 5)
+    assert.equal(result.total, 6)
     assert.equal(result.watched, 4)
+    assert.equal(result.dropped, 1)
+    assert.equal(result.watchedWithoutDate, 4)
     assert.equal(result.averageRating, 7.3)
     assert.equal(result.ratings[6], 2)
     assert.equal(result.ratings[0], 0)
 })
 
-test('жанры, месяцы, минуты и лучшие', () => {
+test('жанры (включая дополнительные), месяцы, минуты фильмов и сериалов, пересмотры и лучшие', () => {
     const scifi = { id: 'sci-fi', name: 'Фантастика' }
+    const thriller = { id: 'thriller', name: 'Триллер' }
     const result = calculateMediaSummary([
-        media({ id: 'a', title: 'А', rating: 9, runtime_min: 120, watched_on: '2026-12-01' }),
+        media({
+            id: 'a', title: 'А', rating: 9, runtime_min: 120, watched_on: '2026-12-01',
+            rewatch_count: 2, media_entry_genres: [{ genres: thriller }],
+        }),
         media({ id: 'b', title: 'Б', rating: 10, runtime_min: 90, watched_on: '2026-12-31', genres: scifi }),
-        media({ id: 'c', title: 'В', kind: 'series', runtime_min: 50, watched_on: '2026-11-05', genres: scifi }),
-        media({ id: 'd', status: 'watching', watched_on: '2026-11-05', runtime_min: 100 }),
+        media({
+            id: 'c', title: 'В', kind: 'series', runtime_min: 50, episode: 10,
+            watched_on: '2026-11-05', genres: scifi,
+        }),
+        media({ id: 'd', status: 'watching', kind: 'series', episode: 3, runtime_min: 40 }),
     ])
     assert.equal(result.movieMinutes, 210)
+    assert.equal(result.seriesEpisodes, 13)
+    assert.equal(result.seriesMinutes, 620)
+    assert.equal(result.totalMinutes, 830)
+    assert.equal(result.rewatches, 2)
+    assert.equal(result.watchedWithoutDate, 0)
     assert.deepEqual(result.months, { '2026-12': 2, '2026-11': 1 })
     assert.deepEqual(result.genres[0], { id: 'sci-fi', name: 'Фантастика', watched: 2, averageRating: 10 })
+    assert.ok(result.genres.some((g) => g.id === 'thriller' && g.watched === 1 && g.averageRating === 9))
     assert.deepEqual(result.best.map((item) => item.id), ['b', 'a'])
 })
 
@@ -54,14 +76,17 @@ const is400 = (error: unknown) => error instanceof HttpError && error.status ===
 
 test('запись из одних обязательных полей проходит, остальные получают значения по умолчанию', () => {
     assert.deepEqual(parseCreateMedia(correct), {
-        ...correct, title: 'Дюна', note: '', watchedOn: null, runtime: null,
+        ...correct, title: 'Дюна', originalTitle: '', extraGenres: [],
+        note: '', watchedOn: null, runtime: null,
         position: null, season: null, episode: null, seasonEpisodes: null,
-        watchUrl: null, tmdbPoster: null,
+        watchUrl: null, tmdbPoster: null, tmdbId: null, tmdbRating: null,
+        director: '', cast: '', rewatchCount: 0,
     })
     assert.equal(parseCreateMedia({ ...correct, rating: null }).rating, null)
+    assert.equal(parseCreateMedia({ ...correct, status: 'dropped' }).status, 'dropped')
 })
 
-test('неверная запись — ошибка 400', () => {
+test('неверная запись и связанные поля — ошибка 400', () => {
     assert.throws(() => parseCreateMedia(null), is400)
     assert.throws(() => parseCreateMedia({ ...correct, title: '  ' }), is400)
     assert.throws(() => parseCreateMedia({ ...correct, rating: 11 }), is400)
@@ -73,6 +98,14 @@ test('неверная запись — ошибка 400', () => {
     assert.throws(() => parseCreateMedia({ ...correct, watchUrl: 'http://site.example' }), is400)
     assert.throws(() => parseCreateMedia({ ...correct, tmdbPoster: '//evil.example/a.jpg' }), is400)
     assert.throws(() => parseCreateMedia({ ...correct, tmdbPoster: '/../a.jpg' }), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, runtime: 90, position: 95 }), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, seasonEpisodes: 8, episode: 9 }), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, extraGenres: ['a', 'b', 'c', 'd', 'e', 'f'] }), is400)
+    assert.equal(parseCreateMedia({ ...correct, runtime: 90, position: 90 }).position, 90)
+    assert.deepEqual(
+        parseCreateMedia({ ...correct, extraGenres: ['sci-fi', 'drama', 'drama'] }).extraGenres,
+        ['drama'],
+    )
     assert.equal(parseCreateMedia({ ...correct, tmdbPoster: '/aB1_c-2.jpg' }).tmdbPoster, '/aB1_c-2.jpg')
     assert.equal(parseCreateMedia({ ...correct, watchUrl: 'https://site.example/1' }).watchUrl, 'https://site.example/1')
 })

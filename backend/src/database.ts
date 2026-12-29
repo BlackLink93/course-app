@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { authOptions, fetchWithTimeout } from './auth.js'
 import { publishableKey, supabaseUrl } from './config.js'
 import type { SummaryMedia } from './summary.js'
-import { findPoster, findTrailer } from './catalog.js'
+import { findMatch, findPoster, findRecommendations, findTrailer } from './catalog.js'
 import { HttpError, mediaKey } from './validation.js'
 import type { CreateMediaInput, SummaryKind } from './validation.js'
 
@@ -18,7 +18,7 @@ export function createUserClient(token: string): SupabaseClient {
 
 const pageSize = 500
 const summaryColumns =
-    'id, title, kind, status, rating, favorite, runtime_min, watched_on, genres(id, name)'
+    'id, title, kind, status, rating, favorite, runtime_min, watched_on, episode, season_episodes, rewatch_count, genres(id, name), media_entry_genres(genres(id, name))'
 
 // Читает все записи пользователя частями по 500 строк.
 export async function loadMediaForSummary(
@@ -42,7 +42,7 @@ export async function loadMediaForSummary(
 }
 
 const mediaColumns =
-    'id, owner_id, genre_id, title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, created_at, updated_at, genres(id, name)'
+    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres(id, name), media_entry_genres(genre_id)'
 
 // Поля сайта → столбцы базы. Владелец — пользователь, которого проверил requireUser.
 function toRow(userId: string, input: CreateMediaInput) {
@@ -50,6 +50,7 @@ function toRow(userId: string, input: CreateMediaInput) {
         owner_id: userId,
         genre_id: input.genre,
         title: input.title,
+        original_title: input.originalTitle,
         description: input.description,
         kind: input.kind,
         status: input.status,
@@ -65,6 +66,11 @@ function toRow(userId: string, input: CreateMediaInput) {
         season_episodes: input.seasonEpisodes,
         watch_url: input.watchUrl,
         tmdb_poster: input.tmdbPoster,
+        tmdb_id: input.tmdbId,
+        tmdb_rating: input.tmdbRating,
+        director: input.director,
+        cast_names: input.cast,
+        rewatch_count: input.rewatchCount,
     }
 }
 
@@ -76,14 +82,27 @@ export async function insertMedia(supabase: SupabaseClient, userId: string, inpu
         .single()
 
     if (error) throw mapSupabaseError(error)
+
+    if (input.extraGenres.length > 0) {
+        const links = input.extraGenres.map((genreId) => ({ media_id: data.id, genre_id: genreId }))
+        const { error: linkError } = await supabase.from('media_entry_genres').insert(links)
+        if (linkError) throw mapSupabaseError(linkError)
+        const { data: full, error: reloadError } = await supabase
+            .from('media_entries')
+            .select(mediaColumns)
+            .eq('id', data.id)
+            .single()
+        if (reloadError) throw mapSupabaseError(reloadError)
+        return full
+    }
     return data
 }
 
-// Ищет постеры для записей без картинки. Возвращает найденное: id → постер.
+// Ищет постеры для записей без картинки. Заодно сохраняет tmdb_id, если нашёлся.
 export async function fillPosters(supabase: SupabaseClient, ids: string[]) {
     const { data, error } = await supabase
         .from('media_entries')
-        .select('id, title, release_year, kind')
+        .select('id, title, release_year, kind, tmdb_id')
         .in('id', ids)
         .is('poster_path', null)
         .is('tmdb_poster', null)
@@ -93,10 +112,13 @@ export async function fillPosters(supabase: SupabaseClient, ids: string[]) {
     // По 5 запросов сразу, чтобы не перегружать кинобазу.
     for (let from = 0; from < data.length; from += 5) {
         await Promise.all(data.slice(from, from + 5).map(async (row) => {
-            const poster = await findPoster(row.title, row.release_year, row.kind)
+            const match = await findMatch(row.title, row.release_year, row.kind)
+            const poster = match?.poster ?? await findPoster(row.title, row.release_year, row.kind)
             if (!poster) return
+            const patch: { tmdb_poster: string; tmdb_id?: number } = { tmdb_poster: poster }
+            if (!row.tmdb_id && match?.id) patch.tmdb_id = match.id
             const { error } = await supabase
-                .from('media_entries').update({ tmdb_poster: poster }).eq('id', row.id)
+                .from('media_entries').update(patch).eq('id', row.id)
             if (error) throw mapSupabaseError(error)
             found[row.id] = poster
         }))
@@ -108,12 +130,30 @@ export async function fillPosters(supabase: SupabaseClient, ids: string[]) {
 export async function loadTrailer(supabase: SupabaseClient, id: string) {
     const { data, error } = await supabase
         .from('media_entries')
-        .select('title, release_year, kind, tmdb_poster')
+        .select('title, release_year, kind, tmdb_poster, tmdb_id')
         .eq('id', id)
         .maybeSingle()
     if (error) throw new Error(`Не удалось прочитать запись: ${error.message}`)
     if (!data) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
-    return findTrailer(data.title, data.release_year, data.kind, data.tmdb_poster)
+    return findTrailer(data.title, data.release_year, data.kind, data.tmdb_poster, data.tmdb_id)
+}
+
+// Рекомендации TMDB для записи пользователя. При первом совпадении запоминаем tmdb_id.
+export async function loadRecommendations(supabase: SupabaseClient, id: string) {
+    const { data, error } = await supabase
+        .from('media_entries')
+        .select('title, release_year, kind, tmdb_poster, tmdb_id')
+        .eq('id', id)
+        .maybeSingle()
+    if (error) throw new Error(`Не удалось прочитать запись: ${error.message}`)
+    if (!data) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    const result = await findRecommendations(
+        data.title, data.release_year, data.kind, data.tmdb_poster, data.tmdb_id,
+    )
+    if (!data.tmdb_id && result.tmdbId) {
+        void supabase.from('media_entries').update({ tmdb_id: result.tmdbId }).eq('id', id)
+    }
+    return result.items
 }
 
 // Восстанавливает записи из копии. То, что уже есть в каталоге, пропускает.
@@ -138,10 +178,23 @@ export async function importMedia(supabase: SupabaseClient, userId: string, item
         return true
     })
     if (fresh.length > 0) {
-        const { error } = await supabase
+        const { data: inserted, error } = await supabase
             .from('media_entries')
             .insert(fresh.map((item) => toRow(userId, item)))
+            .select('id')
         if (error) throw mapSupabaseError(error)
+
+        const genreLinks: { media_id: string; genre_id: string }[] = []
+        for (let i = 0; i < fresh.length; i += 1) {
+            const mediaId = inserted?.[i]?.id
+            if (!mediaId) continue
+            for (const genreId of fresh[i].extraGenres) {
+                genreLinks.push({ media_id: mediaId, genre_id: genreId })
+            }
+        }
+        if (genreLinks.length > 0) {
+            await supabase.from('media_entry_genres').insert(genreLinks)
+        }
     }
     return { created: fresh.length, skipped: items.length - fresh.length }
 }

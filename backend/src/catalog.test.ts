@@ -5,7 +5,10 @@ process.env.SUPABASE_URL ??= 'http://localhost'
 process.env.SUPABASE_PUBLISHABLE_KEY ??= 'test'
 process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.TMDB_TOKEN = 'secret'
-const { findPoster, findTrailer, getCatalogDetails, pickMatch, pickTrailer, searchCatalog, shorten } = await import('./catalog.js')
+const {
+    clearCatalogCache, findPoster, findRecommendations, findTrailer,
+    getCatalogDetails, pickMatch, pickTrailer, searchCatalog, shorten,
+} = await import('./catalog.js')
 
 const item = {
     id: 1, kind: 'movie' as const, title: 'Дюна: Часть третья', originalTitle: 'Dune: Part Three',
@@ -28,20 +31,26 @@ test('длинное описание обрезается по предложе
     assert.ok(shorten('слово '.repeat(200)).length <= 500)
 })
 
-test('ответы кинобазы разбираются, люди отбрасываются, ключ уходит в заголовке', async (t) => {
+test('ответы кинобазы, кэш, прямой tmdb_id, титры и рекомендации', async (t) => {
+    clearCatalogCache()
     const calls: { url: URL; auth: string }[] = []
     const answers: Record<string, unknown> = {
         '/3/search/multi': { results: [
             { id: 5, media_type: 'person', name: 'Актёр' },
-            { id: 7, media_type: 'tv', name: 'Декстер', original_name: 'Dexter', first_air_date: '2006-10-01', poster_path: '/d.jpg' },
+            { id: 7, media_type: 'tv', name: 'Декстер', original_name: 'Dexter', first_air_date: '2006-10-01', poster_path: '/d.jpg', vote_average: 8.21, vote_count: 100 },
             { id: 8, media_type: 'movie', title: 'Драйв', original_title: 'Drive', release_date: '', poster_path: '//evil/x.jpg' },
         ] },
         '/3/tv/7': {
-            id: 7, name: 'Декстер', first_air_date: '2006-10-01', overview: 'Описание', poster_path: '/d.jpg',
-            genres: [{ id: 37 }, { id: 80 }], episode_run_time: [],
+            id: 7, name: 'Декстер', original_name: 'Dexter', first_air_date: '2006-10-01',
+            overview: 'Описание', poster_path: '/d.jpg', vote_average: 8.24, vote_count: 500,
+            genres: [{ id: 37 }, { id: 80 }, { id: 18 }], episode_run_time: [],
+            created_by: [{ name: 'James Manos Jr.' }],
+            credits: { cast: [{ name: 'Michael C. Hall' }, { name: 'Jennifer Carpenter' }] },
             seasons: [{ season_number: 0, episode_count: 50 }, { season_number: 1, episode_count: 12 }],
         },
         '/3/search/tv': { results: [{ id: 7, name: 'Декстер', first_air_date: '2006-10-01', poster_path: '/d.jpg' }] },
+        '/3/tv/7/videos': { results: [{ key: 'abcdefghijk', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru' }] },
+        '/3/tv/7/recommendations': { results: [{ id: 9, name: 'Ганнибал', original_name: 'Hannibal', first_air_date: '2013-04-04', poster_path: '/h.jpg' }] },
     }
     t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
         const url = new URL(input)
@@ -55,17 +64,32 @@ test('ответы кинобазы разбираются, люди отбра�
     assert.equal(calls[0].auth, 'Bearer secret')
     assert.ok(!calls[0].url.href.includes('secret'))
 
+    // Повторный поиск берётся из кэша.
+    const countAfterFirst = calls.length
+    await searchCatalog('дек')
+    assert.equal(calls.length, countAfterFirst)
+
     const details = await getCatalogDetails('series', 7)
     assert.equal(details.genre, 'crime')
+    assert.deepEqual(details.genres, ['crime', 'drama'])
+    assert.equal(details.tmdbRating, 8.2)
+    assert.equal(details.director, 'James Manos Jr.')
+    assert.equal(details.cast, 'Michael C. Hall, Jennifer Carpenter')
     assert.equal(details.runtime, null)
     assert.deepEqual(details.seasons, { 1: 12 })
     assert.equal(await findPoster('ДЕКСТЕР', 2006, 'series'), '/d.jpg')
     await assert.rejects(getCatalogDetails('movie', 99), { status: 404 })
 
-    answers['/3/tv/7/videos'] = { results: [{ key: 'abcdefghijk', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru' }] }
-    assert.deepEqual(await findTrailer('Декстер', 2006, 'series', null), { key: 'abcdefghijk', russian: true })
-    // Название изменили, но постер тот же — фильм найден.
-    assert.ok(await findTrailer('Мой Декстер', 1990, 'series', '/d.jpg'))
+    // С tmdbId трейлер запрашивается напрямую без /search/tv.
+    const beforeTrailer = calls.length
+    assert.deepEqual(await findTrailer('Любое', 1900, 'series', null, 7), { key: 'abcdefghijk', russian: true })
+    assert.equal(calls[beforeTrailer].url.pathname, '/3/tv/7/videos')
+
+    // Рекомендации по tmdbId.
+    const recs = await findRecommendations('Декстер', 2006, 'series', null, 7)
+    assert.equal(recs.tmdbId, 7)
+    assert.equal(recs.items[0].title, 'Ганнибал')
+
     assert.equal(await findTrailer('Другое', 2006, 'series', null), null)
 })
 
