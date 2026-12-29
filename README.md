@@ -37,7 +37,8 @@ Backend: Node.js, TypeScript, Express, supabase-js (папка `backend`, ЛР 8
    `supabase/seed.sql`,
    `supabase/migrations/202612290300_personal_catalog.sql`,
    `supabase/migrations/202612291600_kinovecher_upgrades.sql`,
-   `supabase/migrations/202612291700_social_goals_and_sharing.sql`.
+   `supabase/migrations/202612291700_social_goals_and_sharing.sql`,
+   `supabase/migrations/202612292100_shared_lists_and_account.sql`.
 2. В Authentication → URL Configuration добавьте адрес Vite
    (например `http://localhost:5173`) в Redirect URLs.
 3. Скопируйте `frontend/.env.example` в `frontend/.env.local` и укажите

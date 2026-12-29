@@ -56,7 +56,8 @@ export function AuthPage({ auth, demo, onEnterDemo }: AuthPageProps) {
     const [pending, setPending] = useState(false)
     const [error, setError] = useState('')
     const [errorField, setErrorField] = useState<ErrorField | null>(null)
-    const [message, setMessage] = useState('')
+    const [message, setMessage] = useState(() =>
+        params.has('deleted') ? 'Аккаунт и все его данные удалены.' : '')
 
     // Будим бесплатный сервер Render заранее, пока пользователь вводит данные.
     useEffect(wakeServer, [])

@@ -8,7 +8,7 @@ import { findMatch, getCatalogDetails, searchCatalog } from './catalog.js'
 import { frontendOrigin, tmdbToken } from './config.js'
 import {
     createUserClient, enrichMediaEntries, fillPosters, importMedia, insertMedia,
-    loadMediaForSummary, loadRecommendations, loadTrailer, loadWatchProviders,
+    loadMediaForSummary, loadRecommendations, loadReleases, loadTrailer, loadWatchProviders,
 } from './database.js'
 import { calculateMediaSummary } from './summary.js'
 import {
@@ -149,6 +149,14 @@ app.get('/api/media/:id/providers', requireUser, userLimit, async (request, resp
     if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
     const { token } = response.locals.auth
     response.status(200).json({ data: await loadWatchProviders(createUserClient(token), id) })
+})
+
+// Последние и ближайшие серии сериалов пользователя.
+app.get('/api/releases', requireUser, userLimit, async (_request, response) => {
+    const { token } = response.locals.auth
+    // Без ключа кинобазы напоминаний просто нет.
+    const data = tmdbToken ? await loadReleases(createUserClient(token)) : []
+    response.status(200).json({ data })
 })
 
 // Любой другой адрес — 404.

@@ -1,3 +1,4 @@
+import type { Release } from '../lib/releases'
 import type { MediaKind } from '../types/media'
 import { apiFetch } from './api'
 
@@ -72,6 +73,11 @@ export async function enrichEntries(ids: string[]): Promise<number> {
         updated += result.updated
     }
     return updated
+}
+
+// Даты серий для сериалов, которые человек смотрит или уже досмотрел.
+export function getReleases(): Promise<Release[]> {
+    return apiFetch('/api/releases')
 }
 
 export type Trailer = { key: string; russian: boolean }

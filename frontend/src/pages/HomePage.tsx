@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { MediaCard } from '../components/MediaCard'
 import { Poster } from '../components/Poster'
+import { ReleasesBlock } from '../components/ReleasesBlock'
 import { WatchLink } from '../components/WatchLink'
 import { formatMinutes, kindLabels, plural } from '../lib/text'
 import { useStore } from '../store/context'
@@ -119,6 +120,8 @@ export function HomePage() {
                     {planned.length > 0 && <Billboard items={planned.slice(0, 8)} />}
                 </div>
             </section>
+
+            <ReleasesBlock />
 
             {watching.length > 0 && (
                 <section className="container section">

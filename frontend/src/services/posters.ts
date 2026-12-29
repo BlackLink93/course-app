@@ -60,6 +60,18 @@ export async function removePoster(path: string): Promise<void> {
     await supabase.storage.from(bucket).remove([path]).catch(() => undefined)
 }
 
+// Удаляет все файлы пользователя, даже если запись о них потерялась.
+export async function removeAllPosters(userId: string): Promise<void> {
+    for (;;) {
+        const { data, error } = await supabase.storage.from(bucket).list(userId, { limit: 100 })
+        if (error) throw new Error('Не удалось удалить постеры. Попробуйте ещё раз.')
+        if (data.length === 0) return
+        const { data: removed, error: removeError } = await supabase.storage.from(bucket)
+            .remove(data.map((file) => `${userId}/${file.name}`))
+        if (removeError || removed.length === 0) throw new Error('Не удалось удалить постеры. Попробуйте ещё раз.')
+    }
+}
+
 // Хранилище закрытое: картинка открывается только по временной ссылке.
 export async function getPosterLinks(paths: string[]): Promise<Record<string, string>> {
     const links: Record<string, string> = {}

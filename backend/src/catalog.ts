@@ -73,6 +73,7 @@ const cache = new Map<string, CacheEntry>()
 const maxCacheEntries = 500
 const searchTtlMs = 15 * 60 * 1000
 const detailsTtlMs = 30 * 60 * 1000
+const releasesTtlMs = 3 * 60 * 60 * 1000
 
 export function clearCatalogCache(): void {
     cache.clear()
@@ -278,6 +279,28 @@ export async function findRecommendations(
             .slice(0, 8)
     })
     return { items, tmdbId: id }
+}
+
+type TmdbEpisode = { air_date?: string | null; season_number?: number; episode_number?: number }
+
+export type EpisodeDate = { date: string; season: number; episode: number }
+export type SeriesReleases = { last: EpisodeDate | null; next: EpisodeDate | null }
+
+function toEpisode(value: TmdbEpisode | null | undefined): EpisodeDate | null {
+    if (!value || typeof value.air_date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.air_date) ||
+        typeof value.season_number !== 'number' || typeof value.episode_number !== 'number') return null
+    return { date: value.air_date, season: value.season_number, episode: value.episode_number }
+}
+
+// Последняя вышедшая и ближайшая серия по данным TMDB. Даты — премьеры в стране сериала.
+export async function getSeriesReleases(tmdbId: number): Promise<SeriesReleases> {
+    return cached(`releases:${tmdbId}`, releasesTtlMs, async () => {
+        const item = await request<{
+            last_episode_to_air?: TmdbEpisode | null
+            next_episode_to_air?: TmdbEpisode | null
+        }>(`/tv/${tmdbId}`)
+        return { last: toEpisode(item.last_episode_to_air), next: toEpisode(item.next_episode_to_air) }
+    })
 }
 
 export type WatchProvider = {

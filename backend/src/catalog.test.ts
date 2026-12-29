@@ -7,7 +7,7 @@ process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.TMDB_TOKEN = 'secret'
 const {
     clearCatalogCache, findPoster, findRecommendations, findTrailer,
-    getCatalogDetails, pickMatch, pickTrailer, searchCatalog, shorten,
+    getCatalogDetails, getSeriesReleases, pickMatch, pickTrailer, searchCatalog, shorten,
 } = await import('./catalog.js')
 
 const item = {
@@ -47,6 +47,8 @@ test('ответы кинобазы, кэш, прямой tmdb_id, титры и
             created_by: [{ name: 'James Manos Jr.' }],
             credits: { cast: [{ name: 'Michael C. Hall' }, { name: 'Jennifer Carpenter' }] },
             seasons: [{ season_number: 0, episode_count: 50 }, { season_number: 1, episode_count: 12 }],
+            last_episode_to_air: { air_date: '2026-12-27', season_number: 2, episode_number: 5 },
+            next_episode_to_air: { air_date: 'скоро', season_number: 2, episode_number: 6 },
         },
         '/3/search/tv': { results: [{ id: 7, name: 'Декстер', first_air_date: '2006-10-01', poster_path: '/d.jpg' }] },
         '/3/tv/7/videos': { results: [{ key: 'abcdefghijk', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru' }] },
@@ -68,6 +70,10 @@ test('ответы кинобазы, кэш, прямой tmdb_id, титры и
     const countAfterFirst = calls.length
     await searchCatalog('дек')
     assert.equal(calls.length, countAfterFirst)
+
+    // Дата в чужом виде не проходит.
+    assert.deepEqual(await getSeriesReleases(7),
+        { last: { date: '2026-12-27', season: 2, episode: 5 }, next: null })
 
     const details = await getCatalogDetails('series', 7)
     assert.equal(details.genre, 'crime')

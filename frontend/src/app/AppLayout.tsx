@@ -14,6 +14,7 @@ const links: { to: string; name: string; icon: IconName }[] = [
     { to: '/', name: 'Главная', icon: 'home' },
     { to: '/media', name: 'Каталог', icon: 'film' },
     { to: '/tonight', name: 'На вечер', icon: 'dice' },
+    { to: '/lists', name: 'Вместе', icon: 'users' },
     { to: '/stats', name: 'Статистика', icon: 'chart' },
     { to: '/settings', name: 'Настройки', icon: 'settings' },
 ]
@@ -115,7 +116,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <footer className="footer">
                 <div className="container">
                     <p className="logo">КиноВечер</p>
-                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы, а подборку — ещё и те, кому вы дали ссылку.</p>
+                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы, подборку — ещё и те, кому вы дали ссылку, а общий список — его участники.</p>
                 </div>
             </footer>
             {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}

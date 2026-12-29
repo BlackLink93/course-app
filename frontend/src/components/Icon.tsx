@@ -34,6 +34,9 @@ const paths = {
     download: 'M12 3v12M7 10l5 5 5-5M4 19h16',
     trophy: 'M8 4h8v5a4 4 0 1 1-8 0V4zM4 6h4v3a3 3 0 0 1-3 3H4V6zM16 6h4v6h-1a3 3 0 0 1-3-3V6zM12 13v5M8 21h8M10 18h4',
     video: 'M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zM16 10l5-3v10l-5-3',
+    users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
+    filter: 'M4 6h16M7 12h10M10 18h4',
+    close: 'M6 6l12 12M18 6L6 18',
 } as const
 
 export type IconName = keyof typeof paths

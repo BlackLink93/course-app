@@ -394,6 +394,7 @@ textarea { resize: vertical; }
 .sort-group { display: flex; gap: 6px; }
 .sort-group select { flex: 1; }
 .sort-dir { width: 44px; flex: none; padding: 0; }
+.filters-toggle { display: none; }
 .chips { margin-bottom: 28px; }
 .search { position: relative; }
 .search .icon { position: absolute; top: 12px; left: 12px; color: var(--muted); pointer-events: none; }
@@ -436,6 +437,34 @@ textarea { resize: vertical; }
 .collection-actions { display: flex; flex: none; align-items: center; gap: 4px; }
 .collection-share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .checkbox-compact { min-height: 32px; font-size: 13px; color: var(--muted); }
+
+/* Новые серии */
+.releases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; margin: 18px 0 12px; padding: 0; list-style: none; }
+.release { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.release a { display: grid; min-width: 0; flex: 1; align-items: center; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; color: inherit; text-decoration: none; }
+.release b, .release a span span { display: block; }
+.release a > span:last-child { color: var(--muted); font-size: 14px; }
+.release b { color: var(--text); font-size: 16px; }
+.release .release-when { font-weight: 600; }
+.release-out { border-color: var(--primary); }
+.release-out .release-when { color: var(--primary-ink); }
+
+/* Общие списки */
+.lists { display: grid; justify-items: start; gap: 20px; }
+.lists-intro { max-width: 640px; color: var(--muted); }
+.lists-grid { display: grid; width: 100%; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.lists-error { display: grid; justify-items: start; gap: 10px; }
+.lists-form { display: grid; width: min(100%, 400px); gap: 14px; margin-top: 12px; }
+.lists-form .button { justify-self: start; }
+.list-add { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+.list-add .search:only-child { grid-column: 1 / -1; }
+.list-suggestions { margin-bottom: 20px; }
+.list-suggestions .hint { padding: 8px 6px; }
+.list-count { margin-block: 8px 18px; }
+.list-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.list-card-watched .poster { opacity: .5; }
+.list-invite, .list-rename { display: grid; justify-items: start; gap: 8px; }
+.list-rename .field { width: 100%; }
 
 /* Быстрый поиск Ctrl+K */
 .palette { display: grid; gap: 16px; }
@@ -682,6 +711,14 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
     .continue-card .button { flex: 1 0 auto; }
     .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .search, .toolbar select:last-child, .toolbar .sort-group { grid-column: 1 / -1; }
+    /* Поиск виден всегда, остальное открывает кнопка «Фильтры» */
+    .toolbar-wide { display: flex; flex-wrap: wrap; }
+    .toolbar-wide .search { min-width: 0; flex: 1 1 0; }
+    .toolbar-wide .filters-toggle { display: inline-flex; flex: none; }
+    .toolbar-wide select { min-width: 0; flex: 1 1 calc(50% - 6px); }
+    .toolbar-wide .sort-group { flex: 1 1 calc(50% - 6px); }
+    .toolbar-wide:not(.filters-open) > select, .toolbar-wide:not(.filters-open) .sort-group { display: none; }
+    .list-add { grid-template-columns: minmax(0, 1fr); }
     .chips { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; }
     .chips button { flex: none; }
     .details-collections .chips { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow-x: visible; }
@@ -705,6 +742,11 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
 
     .auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: 230px auto; }
     .auth-wall p { padding: 20px 24px; font-size: 26px; }
+}
+
+/* Шесть пунктов меню на узком телефоне */
+@media (max-width: 420px) {
+    .header nav a { font-size: clamp(9.5px, 2.9vw, 12px); letter-spacing: -.02em; }
 }
 
 @media (prefers-reduced-motion: reduce) {

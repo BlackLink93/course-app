@@ -121,6 +121,15 @@ export async function setCollectionMembership(
     }
 }
 
+// Добавляет в подборку сразу много записей. Их там ещё не должно быть.
+export async function addManyToCollection(collectionId: string, mediaIds: string[]): Promise<void> {
+    for (let from = 0; from < mediaIds.length; from += 500) {
+        const { error } = await supabase.from('collection_items').insert(
+            mediaIds.slice(from, from + 500).map((id) => ({ collection_id: collectionId, media_id: id })))
+        if (error) throw new Error('Не удалось восстановить подборку.')
+    }
+}
+
 // Публичное чтение одной подборки по секретному токену (без авторизации).
 export async function getSharedCollection(token: string): Promise<SharedCollection | null> {
     if (!/^[a-f0-9]{24}$/.test(token)) return null

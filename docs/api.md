@@ -164,6 +164,16 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 200 { "data": { "region": "RU", "link": "https://www.themoviedb.org/...", "providers": [ ... ] } }
 ```
 
+## GET /api/releases
+
+Последняя вышедшая и ближайшая серия для сериалов со статусом `watching` или
+`watched` (до 40). Даты — из TMDB, премьера в стране сериала. Ответ TMDB
+кэшируется на 3 часа.
+
+```
+200 { "data": [ { "id": "<id записи>", "last": { "date": "2026-12-27", "season": 2, "episode": 4 }, "next": null } ] }
+```
+
 ## GET /api/summary
 
 Сводка по записям пользователя. Сервер сам читает их из базы, частями

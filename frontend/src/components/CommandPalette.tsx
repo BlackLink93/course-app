@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useCatalogSearch } from '../hooks/useCatalogSearch'
+import { plannedDraft } from '../lib/draft'
 import { errorText, kindLabels, statusLabels } from '../lib/text'
 import { getCatalogDetails, tmdbImage } from '../services/catalog'
 import type { CatalogItem } from '../services/catalog'
@@ -43,33 +44,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         setAddingId(choice.id)
         try {
             const details = await getCatalogDetails(choice.kind, choice.id)
-            const primary = details.genre ?? genres[0]?.id ?? 'drama'
-            const created = await create({
-                title: details.title.slice(0, 150),
-                originalTitle: details.originalTitle.slice(0, 150),
-                description: details.description,
-                kind: details.kind,
-                status: 'planned',
-                year: details.year ?? new Date().getFullYear(),
-                rating: null,
-                genre: primary,
-                extraGenres: details.genres.filter((g) => g !== primary).slice(0, 5),
-                favorite: false,
-                note: '',
-                watchedOn: null,
-                runtime: details.runtime,
-                position: null,
-                season: null,
-                episode: null,
-                seasonEpisodes: details.seasons[1] ?? null,
-                watchUrl: null,
-                tmdbPoster: details.poster,
-                tmdbId: details.id,
-                tmdbRating: details.tmdbRating,
-                director: details.director,
-                cast: details.cast,
-                rewatchCount: 0,
-            }, null)
+            const created = await create(plannedDraft(details, genres[0]?.id ?? 'drama'), null)
             notify('success', 'Добавлено в планы', `«${created.title}»`)
         } catch (err: unknown) {
             notify('error', 'Не удалось добавить', errorText(err, 'Попробуйте позже.'))

@@ -3,7 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { authOptions, fetchWithTimeout } from './auth.js'
 import { publishableKey, supabaseUrl } from './config.js'
 import type { SummaryMedia } from './summary.js'
-import { enrichFromCatalog, findMatch, findPoster, findRecommendations, findTrailer, findWatchProviders } from './catalog.js'
+import { enrichFromCatalog, findMatch, findPoster, findRecommendations, findTrailer, findWatchProviders, getSeriesReleases } from './catalog.js'
+import type { EpisodeDate } from './catalog.js'
 import { HttpError, mediaKey } from './validation.js'
 import type { CreateMediaInput, SummaryKind } from './validation.js'
 
@@ -179,6 +180,43 @@ export async function loadWatchProviders(supabase: SupabaseClient, id: string) {
         await rememberTmdbId(supabase, id, result.tmdbId)
     }
     return { region: result.region, link: result.link, providers: result.providers }
+}
+
+export type Release = { id: string; last: EpisodeDate | null; next: EpisodeDate | null }
+
+const maxReleaseSeries = 40
+
+// Даты серий для сериалов, которые человек смотрит или уже досмотрел.
+// Сбой по одному сериалу не мешает показать остальные.
+export async function loadReleases(supabase: SupabaseClient): Promise<Release[]> {
+    const { data, error } = await supabase
+        .from('media_entries')
+        .select('id, title, release_year, kind, tmdb_id, tmdb_poster')
+        .eq('kind', 'series')
+        .in('status', ['watching', 'watched'])
+        .order('updated_at', { ascending: false })
+        .limit(maxReleaseSeries)
+    if (error) throw new Error(`Не удалось прочитать записи: ${error.message}`)
+
+    const releases: Release[] = []
+    for (let from = 0; from < data.length; from += 5) {
+        await Promise.all(data.slice(from, from + 5).map(async (row) => {
+            try {
+                let tmdbId: number | null = row.tmdb_id
+                if (!tmdbId) {
+                    const match = await findMatch(row.title, row.release_year, 'series', row.tmdb_poster)
+                    if (!match) return
+                    tmdbId = match.id
+                    await rememberTmdbId(supabase, row.id, tmdbId)
+                }
+                const { last, next } = await getSeriesReleases(tmdbId)
+                if (last || next) releases.push({ id: row.id, last, next })
+            } catch (error) {
+                if (error instanceof HttpError && error.code === 'CATALOG_DISABLED') throw error
+            }
+        }))
+    }
+    return releases
 }
 
 type EnrichRow = {

@@ -31,6 +31,7 @@ export function MediaPage() {
     const [params, setParams] = useSearchParams()
     const [limit, setLimit] = useState(pageSize)
     const [showCollections, setShowCollections] = useState(false)
+    const [showFilters, setShowFilters] = useState(false)
     const [selecting, setSelecting] = useState(false)
     const [selectedIds, setSelectedIds] = useState<string[]>([])
     const [batchPending, setBatchPending] = useState(false)
@@ -95,6 +96,8 @@ export function MediaPage() {
         .filter((item) => !status || item.status === status)
         .sort((a, b) => sign * sorter.compare(a, b))
 
+    // На телефоне фильтры свёрнуты: число на кнопке подсказывает, что они включены.
+    const activeFilters = [kind, genre, collectionId, params.get('sort') ?? dirParam].filter(Boolean).length
     const filtered = [...params.keys()].some((name) => name !== 'sort' && name !== 'dir' && name !== 'view')
     const selectedSet = new Set(selectedIds)
     const visibleSelectedCount = visible.filter((item) => selectedSet.has(item.id)).length
@@ -229,13 +232,17 @@ export function MediaPage() {
                 </div>
             )}
 
-            <div className="toolbar toolbar-wide">
+            <div className={`toolbar toolbar-wide ${showFilters ? 'filters-open' : ''}`}>
                 <label className="search">
                     <Icon name="search" />
                     <span className="visually-hidden">Поиск</span>
                     <input type="search" value={query} placeholder="Название, актёр, заметка"
                         onChange={(event) => setParam('q', event.target.value)} />
                 </label>
+                <button type="button" className="button button-outline filters-toggle" aria-expanded={showFilters}
+                    onClick={() => setShowFilters((value) => !value)}>
+                    <Icon name="filter" size={18} /> Фильтры{activeFilters > 0 ? ` (${activeFilters})` : ''}
+                </button>
                 <select aria-label="Тип" value={kind ?? ''} onChange={(event) => setParam('kind', event.target.value)}>
                     <option value="">Любой тип</option>
                     <option value="movie">Фильмы</option>

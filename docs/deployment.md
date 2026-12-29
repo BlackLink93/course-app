@@ -44,8 +44,8 @@
 ## Supabase
 
 1. В SQL Editor по порядку: три миграции с `202611…` и `202612141200…`,
-   `supabase/seed.sql`, затем `202612290300_personal_catalog.sql`.
-   Она же создаёт закрытое хранилище `posters`.
+   `supabase/seed.sql`, затем по порядку все миграции с `20261229…`.
+   Миграция `202612290300…` создаёт закрытое хранилище `posters`.
 2. Authentication → URL Configuration:
    - Site URL: `https://course-app-catalog.onrender.com`
    - Redirect URLs: `https://course-app-catalog.onrender.com`,

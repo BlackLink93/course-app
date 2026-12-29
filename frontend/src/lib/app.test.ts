@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { buildBackup, missingMediaIds, parseCollections } from './backup'
 import { decodeCsv, parseExternalCsv } from './csvImport'
 import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
+import { pickReleases, releaseWhen } from './releases'
 import { formatMinutes, getProgress, plural } from './text'
 import { elapsedMinutes, estimateWatchedMinute, kinopoiskSearchUrl } from './watchSession'
 
@@ -103,5 +105,47 @@ describe('watchSession', () => {
         expect(elapsedMinutes(session, startedAt + 45 * 60_000)).toBe(45)
         expect(estimateWatchedMinute(session, 120, startedAt + 45 * 60_000)).toBe(75)
         expect(estimateWatchedMinute(session, 120, startedAt + 150 * 60_000)).toBe(120)
+    })
+})
+
+describe('backup', () => {
+    it('restores collections by title, year and kind', () => {
+        const items = createDemoItems()
+        const file = JSON.parse(JSON.stringify(buildBackup(items, [{
+            id: 'c', name: 'Вечер', description: '', mediaIds: [items[0].id, items[1].id, 'нет такой'],
+            shareToken: 'секрет', shareNotes: true, createdAt: '',
+        }])))
+        expect(JSON.stringify(file)).not.toContain('секрет')
+        const [saved] = parseCollections(file.collections)
+        const restored = items.map((item) => ({ ...item, id: `new-${item.id}` }))
+        expect(missingMediaIds(saved, restored, [`new-${items[0].id}`])).toEqual([`new-${items[1].id}`])
+        expect(parseCollections(undefined)).toEqual([])
+        expect(parseCollections([null, { name: ' ' }, { name: 'А', items: [{ title: 1 }, null] }]))
+            .toEqual([{ name: 'А', description: '', items: [] }])
+    })
+})
+
+describe('releases', () => {
+    const series = {
+        ...createDemoItems().find((i) => i.kind === 'series' && i.status === 'watching')!, season: 2, episode: 4,
+    }
+    const release = (last: string, episode: number, next: string | null = null) => [{
+        id: series.id, last: { date: last, season: 2, episode },
+        next: next ? { date: next, season: 2, episode: episode + 1 } : null,
+    }]
+
+    it('shows only fresh and near episodes the person has not seen', () => {
+        const day = '2026-12-29'
+        expect(pickReleases([series], release('2026-12-27', 5, '2027-01-03'), day, []).map((c) => c.days)).toEqual([-2, 5])
+        expect(pickReleases([series], release('2026-12-27', 4), day, [])).toEqual([])
+        expect(pickReleases([series], release('2026-11-01', 5), day, [])).toEqual([])
+        expect(pickReleases([series], release('2026-12-27', 5), day, [`${series.id}:2:5`])).toEqual([])
+        expect(pickReleases([{ ...series, status: 'dropped' }], release('2026-12-27', 5), day, [])).toEqual([])
+    })
+
+    it('says when the episode is out', () => {
+        expect(releaseWhen(0, '2026-12-29')).toBe('Сегодня')
+        expect(releaseWhen(5, '2027-01-03')).toBe('Выйдет 3 января')
+        expect(releaseWhen(-2, '2026-12-27')).toBe('Вышла 27 декабря')
     })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useSlow } from '../hooks/useSlow'
+import { plannedDraft } from '../lib/draft'
 import { errorText, kindLabels } from '../lib/text'
 import { getCatalogDetails, getRecommendations, tmdbImage } from '../services/catalog'
 import type { CatalogItem } from '../services/catalog'
@@ -51,35 +52,7 @@ export function Recommendations({ item }: { item: MediaItem }) {
         setAddingId(choice.id)
         try {
             const details = await getCatalogDetails(choice.kind, choice.id)
-            const fallbackGenre = genres[0]?.id ?? 'drama'
-            const primary = details.genre ?? fallbackGenre
-            const extraGenres = details.genres.filter((g) => g !== primary).slice(0, 5)
-            await create({
-                title: details.title.slice(0, 150),
-                originalTitle: details.originalTitle.slice(0, 150),
-                description: details.description,
-                kind: details.kind,
-                status: 'planned',
-                year: details.year ?? new Date().getFullYear(),
-                rating: null,
-                genre: primary,
-                extraGenres,
-                favorite: false,
-                note: `Похоже на «${item.title}»`,
-                watchedOn: null,
-                runtime: details.runtime,
-                position: null,
-                season: null,
-                episode: null,
-                seasonEpisodes: details.seasons[1] ?? null,
-                watchUrl: null,
-                tmdbPoster: details.poster,
-                tmdbId: details.id,
-                tmdbRating: details.tmdbRating,
-                director: details.director,
-                cast: details.cast,
-                rewatchCount: 0,
-            }, null)
+            await create(plannedDraft(details, genres[0]?.id ?? 'drama', `Похоже на «${item.title}»`), null)
             notify('success', 'Добавлено в планы', `«${details.title}»`)
         } catch (err: unknown) {
             notify('error', 'Не удалось добавить', errorText(err, 'Попробуйте позже.'))

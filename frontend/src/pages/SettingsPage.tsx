@@ -1,26 +1,24 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
+import { DeleteAccount } from '../components/DeleteAccount'
 import { Dialog } from '../components/Dialog'
 import { useSlow } from '../hooks/useSlow'
 import { useTheme } from '../hooks/useTheme'
 import { authErrorText, minPasswordLength } from '../lib/authErrors'
+import { buildBackup, entryKey, missingMediaIds, parseCollections } from '../lib/backup'
+import type { SavedCollection } from '../lib/backup'
 import { decodeCsv, parseExternalCsv } from '../lib/csvImport'
 import { supabase } from '../lib/supabase'
 import { errorText, plural, today } from '../lib/text'
 import { emptyMedia } from '../lib/emptyMedia'
 import { enrichEntries, findPosters } from '../services/catalog'
-import { importMedia } from '../services/media'
+import {
+    addManyToCollection, createCollection as createSavedCollection, getCollections,
+} from '../services/collections'
+import { getMediaEntries, importMedia } from '../services/media'
 import { useStore } from '../store/context'
-import type { MediaDraft } from '../types/media'
-
-// Поля, которые попадают в резервную копию. Постеров и id в ней нет.
-const backupFields = [
-    'title', 'originalTitle', 'description', 'kind', 'status', 'year', 'rating', 'genre',
-    'extraGenres', 'favorite', 'note', 'watchedOn', 'runtime', 'position', 'season',
-    'episode', 'seasonEpisodes', 'watchUrl', 'tmdbPoster', 'tmdbId', 'tmdbRating',
-    'director', 'cast', 'rewatchCount',
-] as const
+import type { Collection, MediaDraft } from '../types/media'
 
 const maxBackupBytes = 20 * 1024 * 1024
 const chunkSize = 500
@@ -66,7 +64,10 @@ function PasswordForm() {
 }
 
 export function SettingsPage() {
-    const { isDemo, items, genres, email, reload, create, clearAll, notify } = useStore()
+    const {
+        isDemo, items, collections, genres, email, reload, create, clearAll,
+        createCollection, toggleCollectionItem, notify,
+    } = useStore()
     const { theme, setTheme } = useTheme()
     const [params] = useSearchParams()
     const [importing, setImporting] = useState(false)
@@ -81,9 +82,7 @@ export function SettingsPage() {
     )
 
     function exportBackup() {
-        const data = items.map((item) =>
-            Object.fromEntries(backupFields.map((name) => [name, item[name]])))
-        const file = new Blob([JSON.stringify({ version: 2, items: data }, null, 2)], { type: 'application/json' })
+        const file = new Blob([JSON.stringify(buildBackup(items, collections), null, 2)], { type: 'application/json' })
         const link = document.createElement('a')
         link.href = URL.createObjectURL(file)
         link.download = `kinovecher-${today()}.json`
@@ -91,16 +90,51 @@ export function SettingsPage() {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000)
     }
 
-    async function importRecords(records: unknown[], label?: string) {
+    // Возвращает подборки из копии: недостающие создаёт, существующие дополняет.
+    async function restoreCollections(saved: SavedCollection[]): Promise<number> {
+        if (saved.length === 0) return 0
+        const [allItems, current] = await Promise.all([getMediaEntries(), getCollections()])
+        const byName = new Map(current.map((col) => [col.name.toLowerCase(), col]))
+        for (const entry of saved) {
+            const key = entry.name.toLowerCase()
+            const target = byName.get(key) ?? await createSavedCollection(entry)
+            const ids = missingMediaIds(entry, allItems, target.mediaIds)
+            await addManyToCollection(target.id, ids)
+            byName.set(key, { ...target, mediaIds: [...target.mediaIds, ...ids] })
+        }
+        return saved.length
+    }
+
+    async function importDemo(records: unknown[], saved: SavedCollection[], label?: string) {
+        const all = [...items]
+        const known = new Set(all.map(entryKey))
+        let created = 0
+        for (const entry of records.slice(0, 100)) {
+            // В старой копии части полей нет: без них страницы сломаются.
+            const draft = { ...emptyMedia, ...(entry as Partial<MediaDraft>) }
+            if (known.has(entryKey(draft))) continue
+            const item = await create(draft, null)
+            known.add(entryKey(item))
+            all.push(item)
+            created += 1
+        }
+        const byName = new Map<string, Collection>(collections.map((col) => [col.name.toLowerCase(), col]))
+        for (const entry of saved) {
+            const key = entry.name.toLowerCase()
+            const target = byName.get(key) ?? await createCollection(entry)
+            const ids = missingMediaIds(entry, all, target.mediaIds)
+            for (const id of ids) await toggleCollectionItem(target.id, id, true)
+            byName.set(key, { ...target, mediaIds: [...target.mediaIds, ...ids] })
+        }
+        notify('success', `${label ? `${label}: добавлено` : 'Добавлено'}: ${created}`,
+            saved.length > 0 ? `Подборок в файле: ${saved.length}` : undefined)
+    }
+
+    async function importRecords(records: unknown[], label?: string, saved: SavedCollection[] = []) {
         let created = 0
         let skipped = 0
         if (isDemo) {
-            for (const entry of records.slice(0, 100)) {
-                // В старой копии части полей нет: без них страницы сломаются.
-                await create({ ...emptyMedia, ...(entry as Partial<MediaDraft>) }, null)
-                created += 1
-            }
-            notify('success', `${label ? `${label}: добавлено` : 'Добавлено'}: ${created}`)
+            await importDemo(records, saved, label)
             return
         }
         try {
@@ -109,16 +143,18 @@ export function SettingsPage() {
                 created += result.created
                 skipped += result.skipped
             }
+            const restored = await restoreCollections(saved)
             notify(
                 'success',
                 `${label ? `${label}: добавлено` : 'Добавлено'}: ${created}`,
-                skipped > 0 ? `Уже были в каталоге: ${skipped}` : undefined,
+                [skipped > 0 && `Уже были в каталоге: ${skipped}`, restored > 0 && `Подборок в файле: ${restored}`]
+                    .filter(Boolean).join('. ') || undefined,
             )
         } catch (error: unknown) {
             const done = created > 0 ? ` До ошибки добавлено: ${created}.` : ''
             notify('error', 'Импорт не завершён', errorText(error, 'Попробуйте ещё раз.') + done)
         } finally {
-            if (created > 0) reload()
+            if (created > 0 || saved.length > 0) reload()
         }
     }
 
@@ -127,7 +163,7 @@ export function SettingsPage() {
         setImporting(true)
         try {
             if (file.size > maxBackupBytes) throw new Error('Файл слишком большой.')
-            let content: { items?: unknown } | null
+            let content: { items?: unknown; collections?: unknown } | null
             try {
                 content = JSON.parse(await file.text())
             } catch {
@@ -135,7 +171,7 @@ export function SettingsPage() {
             }
             const records = content?.items
             if (!Array.isArray(records) || records.length === 0) throw new Error('В файле нет записей.')
-            await importRecords(records)
+            await importRecords(records, undefined, parseCollections(content?.collections))
         } catch (error: unknown) {
             notify('error', 'Копия не загружена', errorText(error, 'Попробуйте ещё раз.'))
         } finally {
@@ -255,7 +291,8 @@ export function SettingsPage() {
             <section>
                 <h2>Резервная копия и импорт</h2>
                 <p>
-                    В файле JSON будет {plural(items.length, 'запись', 'записи', 'записей')} с оценками, жанрами и заметками, без загруженных картинок.
+                    В файле JSON будет {plural(items.length, 'запись', 'записи', 'записей')} с оценками, жанрами и заметками
+                    и {plural(collections.length, 'подборка', 'подборки', 'подборок')}, без загруженных картинок.
                     Также можно перенести оценки из <b>Кинопоиска</b>, <b>Letterboxd</b> или <b>IMDb</b> в формате CSV.
                 </p>
                 <div className="actions">
@@ -307,6 +344,8 @@ export function SettingsPage() {
                     Очистить каталог
                 </button>
             </section>
+
+            {!isDemo && <DeleteAccount />}
 
             {confirmClear && (
                 <Dialog title="Очистить весь каталог?" onClose={() => setConfirmClear(false)}>

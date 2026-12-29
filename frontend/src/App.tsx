@@ -14,6 +14,9 @@ const EditMediaPage = lazy(() => import('./pages/EditMediaPage').then((m) => ({ 
 const TonightPage = lazy(() => import('./pages/TonightPage').then((m) => ({ default: m.TonightPage })))
 const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const ListsPage = lazy(() => import('./pages/ListsPage').then((m) => ({ default: m.ListsPage })))
+const JoinListPage = lazy(() => import('./pages/ListsPage').then((m) => ({ default: m.JoinListPage })))
+const SharedListPage = lazy(() => import('./pages/SharedListPage').then((m) => ({ default: m.SharedListPage })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
 const demoFlagKey = 'kinovecher-demo'
@@ -55,6 +58,9 @@ export default function App() {
                     <Route path="tonight" element={<TonightPage />} />
                     <Route path="stats" element={<StatsPage />} />
                     <Route path="summary" element={<Navigate to="/stats" replace />} />
+                    <Route path="lists" element={<ListsPage />} />
+                    <Route path="lists/join/:token" element={<JoinListPage />} />
+                    <Route path="lists/:id" element={<SharedListPage />} />
                     <Route path="settings" element={<SettingsPage />} />
                     <Route path="*" element={<NotFoundPage />} />
                 </Route>
