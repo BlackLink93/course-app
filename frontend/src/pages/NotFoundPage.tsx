@@ -2,10 +2,10 @@ import { Link } from 'react-router'
 
 export function NotFoundPage() {
     return (
-        <section>
-            <h1>Страница не найдена</h1>
-            <p>Такого адреса в приложении нет.</p>
-            <Link to="/media">К списку записей</Link>
+        <section className="empty container">
+            <h1>Такой страницы нет</h1>
+            <p>Проверьте адрес или вернитесь на главную.</p>
+            <Link to="/" className="button">На главную</Link>
         </section>
     )
 }

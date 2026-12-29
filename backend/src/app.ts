@@ -1,0 +1,143 @@
+import express from 'express'
+import type { NextFunction, Request, Response } from 'express'
+import cors from 'cors'
+import { rateLimit } from 'express-rate-limit'
+import helmet from 'helmet'
+import { requireUser } from './auth.js'
+import { findPoster, getCatalogDetails, searchCatalog } from './catalog.js'
+import { frontendOrigin, tmdbToken } from './config.js'
+import { createUserClient, fillPosters, importMedia, insertMedia, loadMediaForSummary } from './database.js'
+import { calculateMediaSummary } from './summary.js'
+import {
+    HttpError, parseCreateMedia, parseImport, parsePosterIds, parseSearch, parseSummaryKind,
+} from './validation.js'
+
+export const app = express()
+
+// Защитные заголовки. Заодно убирает X-Powered-By.
+app.use(helmet())
+app.use(cors({
+    origin: frontendOrigin,
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+}))
+
+// Личные ответы нельзя сохранять в кэше браузера и по дороге.
+app.use('/api', (_request, response, next) => {
+    response.set('Cache-Control', 'no-store')
+    next()
+})
+
+// Ограничение частоты запросов. Считаем по пользователю, а не по IP,
+// поэтому стоит после requireUser.
+function limitPerMinute(limit: number) {
+    return rateLimit({
+        windowMs: 60_000,
+        limit,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        keyGenerator: (_request, response) => response.locals.auth.userId,
+        handler: (_request, _response, next) => {
+            next(new HttpError(429, 'TOO_MANY_REQUESTS', 'Слишком много запросов. Подождите минуту'))
+        },
+    })
+}
+const userLimit = limitPerMinute(120)
+const importLimit = limitPerMinute(5)
+
+// Тело читаем только после проверки пользователя.
+const smallJson = express.json({ limit: '100kb' })
+const importJson = express.json({ limit: '3mb' })
+
+// Сервер работает.
+app.get('/api/health', (_request, response) => {
+    response.status(200).json({ status: 'ok' })
+})
+
+// Сводка по базе: сервер сам читает записи пользователя.
+app.get('/api/summary', requireUser, userLimit, async (request, response) => {
+    const kind = parseSummaryKind(request.query.kind)
+    const { token } = response.locals.auth
+    const supabase = createUserClient(token)
+    const items = await loadMediaForSummary(supabase, kind)
+    const data = calculateMediaSummary(items)
+    response.status(200).json({ data })
+})
+
+// Создание записи. 201 — «создано».
+app.post('/api/media', requireUser, userLimit, smallJson, async (request, response) => {
+    const input = parseCreateMedia(request.body)
+    // Фильм ввели вручную — пробуем найти постер. Не вышло — сохраняем без него.
+    if (!input.tmdbPoster && tmdbToken) {
+        input.tmdbPoster = await findPoster(input.title, input.year, input.kind).catch(() => null)
+    }
+    const { token, userId } = response.locals.auth
+    const supabase = createUserClient(token)
+    const data = await insertMedia(supabase, userId, input)
+    response.status(201).json({ data })
+})
+
+// Восстановление из резервной копии.
+app.post('/api/media/import', requireUser, importLimit, importJson, async (request, response) => {
+    const items = parseImport(request.body)
+    const { token, userId } = response.locals.auth
+    const data = await importMedia(createUserClient(token), userId, items)
+    response.status(201).json({ data })
+})
+
+// Поиск в кинобазе: варианты для подсказок.
+app.get('/api/catalog', requireUser, userLimit, async (request, response) => {
+    const query = parseSearch(request.query.q)
+    // Без ключа подсказок просто нет.
+    const data = tmdbToken ? await searchCatalog(query) : []
+    response.status(200).json({ data })
+})
+
+// Подробности выбранного варианта.
+app.get('/api/catalog/:kind/:id', requireUser, userLimit, async (request, response) => {
+    const { kind, id } = request.params
+    if ((kind !== 'movie' && kind !== 'series') || !/^\d{1,9}$/.test(String(id))) {
+        throw new HttpError(404, 'NOT_FOUND', 'Маршрут не найден')
+    }
+    response.status(200).json({ data: await getCatalogDetails(kind, Number(id)) })
+})
+
+// Постеры для уже добавленных записей.
+app.post('/api/media/posters', requireUser, userLimit, smallJson, async (request, response) => {
+    const ids = parsePosterIds(request.body)
+    const { token } = response.locals.auth
+    const data = await fillPosters(createUserClient(token), ids)
+    response.status(200).json({ data })
+})
+
+// Любой другой адрес — 404.
+app.use((_request: Request, response: Response) => {
+    response.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Маршрут не найден' },
+    })
+})
+
+// Общий обработчик ошибок: четыре аргумента.
+app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
+    if (error instanceof HttpError) {
+        return response.status(error.status).json({
+            error: { code: error.code, message: error.message, fields: error.fields },
+        })
+    }
+    // Ошибки express.json: неверный JSON или слишком большое тело.
+    const bodyError = error as { type?: string }
+    if (bodyError.type === 'entity.parse.failed') {
+        return response.status(400).json({
+            error: { code: 'INVALID_JSON', message: 'Тело запроса — некорректный JSON' },
+        })
+    }
+    if (bodyError.type === 'entity.too.large') {
+        return response.status(413).json({
+            error: { code: 'PAYLOAD_TOO_LARGE', message: 'Слишком большой запрос' },
+        })
+    }
+    console.error(error)
+    return response.status(500).json({
+        error: { code: 'INTERNAL_ERROR', message: 'Ошибка сервера' },
+    })
+})

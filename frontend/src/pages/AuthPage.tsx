@@ -1,29 +1,34 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
+import { PosterArt } from '../components/PosterArt'
 import type { AuthState } from '../hooks/useAuth'
+import { authErrorText, minPasswordLength } from '../lib/authErrors'
 import { supabase } from '../lib/supabase'
 
-type AuthMode = 'signIn' | 'signUp'
+type AuthMode = 'signIn' | 'signUp' | 'reset'
 
-// Правило учебного проекта: пароль не короче 8 символов.
-const minPasswordLength = 8
+const texts: Record<AuthMode, { title: string; button: string }> = {
+    signIn: { title: 'Вход', button: 'Войти' },
+    signUp: { title: 'Регистрация', button: 'Создать аккаунт' },
+    reset: { title: 'Забыли пароль?', button: 'Отправить письмо' },
+}
+
+const showcase = ['sci-fi', 'romance', 'detective', 'adventure', 'animation', 'horror']
 
 // Адрес, с которого пользователя перенаправили на вход (его передаёт RequireAuth).
+// Принимаем только страницы своего сайта: «//чужой-сайт» не пройдёт.
 function getReturnPath(state: unknown): string {
     if (typeof state === 'object' && state !== null && 'from' in state &&
-        typeof state.from === 'string' && state.from.startsWith('/') &&
+        typeof state.from === 'string' && /^\/(?![/\\])/.test(state.from) &&
         state.from !== '/auth') {
         return state.from
     }
-    return '/media'
+    return '/'
 }
 
 export function AuthPage({ auth }: { auth: AuthState }) {
-    const navigate = useNavigate()
     const location = useLocation()
-    const returnPath = getReturnPath(location.state)
-
     const [mode, setMode] = useState<AuthMode>('signIn')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
@@ -31,11 +36,8 @@ export function AuthPage({ auth }: { auth: AuthState }) {
     const [error, setError] = useState('')
     const [message, setMessage] = useState('')
 
-    if (auth.status === 'checking') {
-        return <p role="status">Проверяем сессию…</p>
-    }
     if (auth.status === 'authenticated') {
-        return <Navigate to={returnPath} replace />
+        return <Navigate to={getReturnPath(location.state)} replace />
     }
 
     function switchMode(next: AuthMode) {
@@ -44,100 +46,92 @@ export function AuthPage({ auth }: { auth: AuthState }) {
         setMessage('')
     }
 
+    async function send(address: string) {
+        if (mode === 'signIn') {
+            const { error } = await supabase.auth.signInWithPassword({ email: address, password })
+            if (error) throw error
+            return
+        }
+        if (mode === 'signUp') {
+            const { data, error } = await supabase.auth.signUp({
+                email: address, password,
+                options: { emailRedirectTo: window.location.origin },
+            })
+            if (error) throw error
+            if (!data.session) {
+                // Подтверждение email включено: сессии ещё нет.
+                setPassword('')
+                setMode('signIn')
+                setMessage('Проверьте почту и откройте ссылку из письма. Потом войдите здесь.')
+            }
+            return
+        }
+        const { error } = await supabase.auth.resetPasswordForEmail(address, {
+            redirectTo: `${window.location.origin}/settings?reset=1`,
+        })
+        if (error) throw error
+        // Не говорим, есть ли такой аккаунт: иначе это сможет проверить посторонний.
+        setMessage('Если такой аккаунт есть, на почту придёт ссылка для смены пароля.')
+    }
+
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
         if (pending) return
-
-        const trimmedEmail = email.trim()
-        if (trimmedEmail === '') {
-            setError('Укажите email.')
-            return
-        }
-        if (password === '') {
-            setError('Укажите пароль.')
-            return
-        }
+        const address = email.trim()
+        if (address === '') return setError('Укажите email.')
+        if (mode !== 'reset' && password === '') return setError('Укажите пароль.')
         if (mode === 'signUp' && password.length < minPasswordLength) {
-            setError(`Пароль должен содержать не меньше ${minPasswordLength} символов.`)
-            return
+            return setError(`Пароль должен быть не короче ${minPasswordLength} символов.`)
         }
 
         setPending(true)
         setError('')
         setMessage('')
         try {
-            if (mode === 'signUp') {
-                const { data, error } = await supabase.auth.signUp({
-                    email: trimmedEmail,
-                    password,
-                    options: { emailRedirectTo: window.location.origin },
-                })
-                if (error) throw error
-                if (data.session) {
-                    navigate(returnPath, { replace: true })
-                } else {
-                    // Подтверждение email включено: сессии ещё нет.
-                    setPassword('')
-                    setMessage('Проверьте почту и подтвердите регистрацию. ' +
-                        'После подтверждения войдите с этим email и паролем.')
-                    setMode('signIn')
-                }
-            } else {
-                const { error } = await supabase.auth.signInWithPassword({
-                    email: trimmedEmail,
-                    password,
-                })
-                if (error) throw error
-                navigate(returnPath, { replace: true })
-            }
+            await send(address)
         } catch (error: unknown) {
             // Email не очищаем, чтобы пользователь мог исправить только пароль.
-            setError(error instanceof Error
-                ? error.message : 'Не удалось выполнить запрос.')
+            setError(authErrorText(error as Parameters<typeof authErrorText>[0]))
         } finally {
             setPending(false)
         }
     }
 
     return (
-        <section>
-            <h1>{mode === 'signIn' ? 'Вход' : 'Регистрация'}</h1>
-
-            <div className="auth-modes" role="group" aria-label="Режим">
-                <button type="button" aria-pressed={mode === 'signIn'}
-                    disabled={pending} onClick={() => switchMode('signIn')}>
-                    Вход
-                </button>
-                <button type="button" aria-pressed={mode === 'signUp'}
-                    disabled={pending} onClick={() => switchMode('signUp')}>
-                    Регистрация
-                </button>
+        <div className="auth">
+            <div className="auth-wall" aria-hidden="true">
+                <div className="auth-posters">
+                    {showcase.map((genre) => <div key={genre} className="poster"><PosterArt title="" genre={genre} /></div>)}
+                </div>
+                <p>Все фильмы вечера в одном месте</p>
             </div>
-
-            <form onSubmit={handleSubmit} noValidate>
-                <label htmlFor="auth-email">Email</label>
-                <input id="auth-email" type="email" autoComplete="email" required
-                    value={email} onChange={(e) => setEmail(e.target.value)}
-                />
-
-                <label htmlFor="auth-password">Пароль</label>
-                <input id="auth-password" type="password" required
-                    autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
-                    value={password} onChange={(e) => setPassword(e.target.value)}
-                />
-                {mode === 'signUp' && (
-                    <p className="form-note">Не меньше {minPasswordLength} символов.</p>
-                )}
-
-                {error && <p role="alert">{error}</p>}
-                {message && <p role="status" className="auth-message">{message}</p>}
-
-                <button type="submit" disabled={pending}>
-                    {pending
-                        ? 'Отправляем…'
-                        : mode === 'signIn' ? 'Войти' : 'Зарегистрироваться'}
-                </button>
-            </form>
-        </section>
+            <section className="auth-form">
+                <p className="logo">КиноВечер</p>
+                <h1>{texts[mode].title}</h1>
+                {message && <p role="status" className="notice">{message}</p>}
+                <form onSubmit={(event) => void handleSubmit(event)} noValidate>
+                    <label className="field">Email
+                        <input type="email" autoComplete="email" value={email}
+                            onChange={(event) => setEmail(event.target.value)} />
+                    </label>
+                    {mode !== 'reset' && (
+                        <label className="field">Пароль
+                            <input type="password" value={password}
+                                autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+                                onChange={(event) => setPassword(event.target.value)} />
+                        </label>
+                    )}
+                    {error && <p role="alert" className="field-error">{error}</p>}
+                    <button type="submit" className="button" disabled={pending}>
+                        {pending ? 'Подождите…' : texts[mode].button}
+                    </button>
+                </form>
+                <div className="auth-links">
+                    {mode !== 'signIn' && <button type="button" className="link" onClick={() => switchMode('signIn')}>Войти</button>}
+                    {mode !== 'signUp' && <button type="button" className="link" onClick={() => switchMode('signUp')}>Создать аккаунт</button>}
+                    {mode === 'signIn' && <button type="button" className="link" onClick={() => switchMode('reset')}>Забыли пароль?</button>}
+                </div>
+            </section>
+        </div>
     )
 }

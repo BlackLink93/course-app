@@ -1,40 +1,45 @@
 import { useNavigate } from 'react-router'
 import { MediaForm } from '../components/MediaForm'
+import type { PosterChange } from '../components/MediaForm'
+import { useStore } from '../store/context'
 import type { MediaDraft } from '../types/media'
-
-type NewMediaPageProps = {
-    onCreate: (draft: MediaDraft) => Promise<string>
-}
 
 const emptyMedia: MediaDraft = {
     title: '',
     description: '',
     kind: 'movie',
     status: 'planned',
-    year: 2026,
-    rating: 1,
+    year: new Date().getFullYear(),
+    rating: null,
     genre: '',
     favorite: false,
+    note: '',
+    watchedOn: null,
+    runtime: null,
+    position: null,
+    season: null,
+    episode: null,
+    seasonEpisodes: null,
+    watchUrl: null,
+    tmdbPoster: null,
 }
 
-export function NewMediaPage({ onCreate }: NewMediaPageProps) {
+export function NewMediaPage() {
+    const { create, notify } = useStore()
     const navigate = useNavigate()
 
     // Ошибку создания перехватит форма и покажет рядом с кнопкой,
     // а введённые значения останутся на месте.
-    async function handleSave(draft: MediaDraft) {
-        const id = await onCreate(draft)
-        navigate(`/media/${id}`)
+    async function handleSave(draft: MediaDraft, poster: PosterChange) {
+        const item = await create(draft, poster ?? null)
+        notify('success', 'Добавлено в каталог', `«${item.title}»`)
+        navigate(`/media/${item.id}`, { replace: true })
     }
 
     return (
-        <section>
-            <h1>Добавление записи</h1>
-            <MediaForm
-                initialValues={emptyMedia}
-                onSave={handleSave}
-                onCancel={() => navigate('/media')}
-            />
+        <section className="container section">
+            <h1>Новая запись</h1>
+            <MediaForm initialValues={emptyMedia} onSave={handleSave} onCancel={() => navigate(-1)} />
         </section>
     )
 }

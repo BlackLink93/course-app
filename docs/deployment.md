@@ -13,6 +13,8 @@
 - Build Command: `npm ci && npm run build`
 - Start Command: `npm start`
 - Переменные: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `FRONTEND_ORIGIN`
+- Необязательная: `TMDB_TOKEN` — ключ TMDB (API Read Access Token) для поиска
+  постеров. Это секрет: он хранится только здесь и в `backend/.env`.
 
 `PORT` задаёт Render. Сервер слушает `0.0.0.0`, иначе хостинг не сможет
 передать ему запросы. `FRONTEND_ORIGIN` — точный адрес сайта без `/` в конце.
@@ -29,23 +31,37 @@
 секретов среди них нет. После их изменения сайт нужно собрать заново.
 
 Правило для внутренних адресов: `/*` → `/index.html`, действие Rewrite.
-Без него обновление страницы `/summary` дало бы 404.
+Без него обновление страницы `/stats` дало бы 404.
+
+Заголовки сайта (раздел Headers), путь `/*`:
+
+- `X-Frame-Options`: `DENY` — сайт нельзя вставить в чужую страницу
+- `X-Content-Type-Options`: `nosniff`
+- `Permissions-Policy`: `camera=(), microphone=(), geolocation=()`
+
+Остальные правила (CSP) сборка сама записывает в `index.html`.
 
 ## Supabase
 
-1. Схема создаётся файлами из `supabase/migrations` по порядку имён,
-   затем `supabase/seed.sql`.
+1. В SQL Editor по порядку: три миграции с `202611…` и `202612141200…`,
+   `supabase/seed.sql`, затем `202612290300_personal_catalog.sql`.
+   Она же создаёт закрытое хранилище `posters`.
 2. Authentication → URL Configuration:
    - Site URL: `https://course-app-catalog.onrender.com`
    - Redirect URLs: `https://course-app-catalog.onrender.com`,
      `https://course-app-catalog.onrender.com/**` и адреса localhost для разработки.
 3. Подтверждение email включено.
 
+## Обновление
+
+Сначала выполните в Supabase новые миграции, потом отправляйте код в `main`.
+Наоборот нельзя: новый сайт читает столбцы, которых в базе ещё нет.
+
 ## Проверка после публикации
 
 1. `/api/health` возвращает `{"status":"ok"}`.
 2. Вход, создание записи и сводка работают на сайте.
-3. Обновление `/summary` не даёт 404.
+3. Обновление `/stats` не даёт 404.
 
 ## Ограничения
 

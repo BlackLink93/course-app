@@ -10,6 +10,12 @@ export class ApiError extends Error {
     }
 }
 
+// Бесплатный сервер засыпает без запросов. Будим его, как только открыт сайт,
+// чтобы к первому сохранению он уже работал. Ответ и ошибка здесь не важны.
+export function wakeServer(): void {
+    void fetch(`${apiBaseUrl}/api/health`).catch(() => undefined)
+}
+
 // Общий запрос к нашему серверу. Прикладывает токен пользователя.
 export async function apiFetch<T>(
     path: string,
@@ -26,17 +32,16 @@ export async function apiFetch<T>(
             },
         })
     } catch {
-        throw new Error('Сервер недоступен. Попробуйте позже.')
+        throw new Error('Сервер недоступен. Попробуйте ещё раз через минуту.')
     }
 
     const payload = await response.json().catch(() => null)
     if (response.status === 401) {
         throw new ApiError(401, 'Сессия истекла. Выйдите и войдите снова.')
     }
-    if (!response.ok) {
+    if (!response.ok || payload === null) {
         const message = payload?.error?.message ?? `Ошибка сервера: ${response.status}`
-        const fields = Object.entries(payload?.error?.fields ?? {})
-            .map(([name, text]) => `${name}: ${text}`)
+        const fields = Object.values(payload?.error?.fields ?? {})
         throw new ApiError(response.status, [message, ...fields].join('. '))
     }
     return payload.data as T

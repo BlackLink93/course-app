@@ -1,93 +1,133 @@
 import { useState } from 'react'
-import { Link, useParams, useNavigate } from 'react-router'
-import type { ItemsLoad, MediaItem } from '../types/media'
-import { ItemsStatus } from '../components/ItemsStatus'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ProgressActions } from '../components/ContinueCard'
+import { Dialog } from '../components/Dialog'
+import { FavoriteButton } from '../components/FavoriteButton'
+import { Icon } from '../components/Icon'
+import { Poster } from '../components/Poster'
+import { WatchedDialog } from '../components/WatchedDialog'
+import { WatchLink } from '../components/WatchLink'
+import { errorText, formatDate, formatMinutes, getProgress, kindLabels, statusLabels } from '../lib/text'
+import { useStore } from '../store/context'
+import { MissingMedia } from './MissingMedia'
 
-type MediaDetailsPageProps = {
-    items: MediaItem[]
-    load: ItemsLoad
-    onRetry: () => void
-    onDelete: (id: string) => Promise<void>
-}
-
-const kindLabels: Record<string, string> = {
-    movie: 'Фильм',
-    series: 'Сериал',
-}
-
-const statusLabels: Record<string, string> = {
-    planned: 'Запланировано',
-    watching: 'Смотрю',
-    watched: 'Просмотрено',
-}
-
-export function MediaDetailsPage({ items, load, onRetry, onDelete }: MediaDetailsPageProps) {
+export function MediaDetailsPage() {
     const { id } = useParams()
+    const { items, update, remove, notify } = useStore()
     const navigate = useNavigate()
-    const [deleting, setDeleting] = useState(false)
-    const [deleteError, setDeleteError] = useState('')
-
-    // Пока список не загружен, нельзя говорить «запись не найдена».
-    if (load.status !== 'success') {
-        return (
-            <section>
-                <ItemsStatus load={load} onRetry={onRetry} />
-            </section>
-        )
-    }
-
+    const [dialog, setDialog] = useState<'none' | 'watched' | 'delete'>('none')
+    const [pending, setPending] = useState(false)
     const item = items.find((media) => media.id === id)
 
     // Чужая запись скрыта RLS и выглядит так же, как несуществующая.
-    if (!item) {
-        return (
-            <section>
-                <h1>Запись не найдена</h1>
-                <p>Такой записи нет в каталоге.</p>
-                <Link to="/media">К списку записей</Link>
-            </section>
-        )
-    }
+    if (!item) return <MissingMedia />
+    const media = item
+    const progress = getProgress(media)
 
-    async function handleDelete(target: MediaItem) {
-        if (deleting) return
-        if (!window.confirm(`Удалить запись «${target.title}»?`)) return
-
-        setDeleting(true)
-        setDeleteError('')
+    async function run(action: () => Promise<unknown>, done?: () => void) {
+        setPending(true)
         try {
-            await onDelete(target.id)
-            navigate('/media', { replace: true })
+            await action()
+            done?.()
         } catch (error: unknown) {
-            setDeleteError(error instanceof Error
-                ? error.message : 'Не удалось удалить запись.')
-            setDeleting(false)
+            notify('error', 'Не получилось', errorText(error, ''))
+        } finally {
+            setPending(false)
         }
     }
 
+    function start() {
+        void run(() => update(media.id, {
+            status: 'watching',
+            ...(media.kind === 'series'
+                ? { season: media.season ?? 1, episode: media.episode ?? 0 }
+                : { position: media.position ?? 0 }),
+        }), () => notify('success', 'Приятного просмотра'))
+    }
+
+    function confirmDelete() {
+        void run(() => remove(media), () => {
+            notify('success', 'Запись удалена', `«${media.title}»`)
+            navigate('/media', { replace: true })
+        })
+    }
+
     return (
-        <section>
-            <h1>{item.title}</h1>
-            <p>{item.description}</p>
-            <p>Тип: {kindLabels[item.kind]}</p>
-            <p>Год выхода: {item.year}</p>
-            <p>Жанр: {item.genreName}</p>
-            <p>Статус просмотра: {statusLabels[item.status]}</p>
-            <p>Оценка: {item.rating} из 10</p>
-            <p>В избранном: {item.favorite ? 'да' : 'нет'}</p>
+        <>
+            <section className="hero">
+                <div className="container details">
+                    <div className="details-poster"><Poster item={media} eager /></div>
+                    <div className="details-text">
+                        <span className="badge">{statusLabels[media.status]}</span>
+                        <h1>{media.title}</h1>
+                        <p>
+                            {[kindLabels[media.kind], media.year, media.genreName,
+                                media.runtime && formatMinutes(media.runtime)].filter(Boolean).join(' · ')}
+                        </p>
+                        {media.status === 'watched' && (
+                            <p className="big-rating">
+                                {media.rating ? <><b>{media.rating}</b> из 10</> : 'Без оценки'}
+                                {media.watchedOn && <span>Просмотрено {formatDate(media.watchedOn)}</span>}
+                            </p>
+                        )}
+                        {media.status === 'watching' && (
+                            <div className="details-progress">
+                                <p>{progress.text}</p>
+                                {progress.share !== null && (
+                                    <div className="progress"><span style={{ width: `${progress.share * 100}%` }} /></div>
+                                )}
+                                <ProgressActions item={media} />
+                            </div>
+                        )}
+                        <div className="actions">
+                            {media.status !== 'watching' && (
+                                <WatchLink url={media.watchUrl} className="button-light" />
+                            )}
+                            {media.status === 'planned' && (
+                                <>
+                                    <button type="button" className="button button-hot" disabled={pending} onClick={start}>
+                                        Начать смотреть
+                                    </button>
+                                    <button type="button" className="button button-glass" onClick={() => setDialog('watched')}>
+                                        <Icon name="check" /> Уже посмотрел
+                                    </button>
+                                </>
+                            )}
+                            {media.status === 'watched' && (
+                                <button type="button" className="button button-hot" onClick={() => setDialog('watched')}>
+                                    <Icon name="star" /> {media.rating ? 'Изменить оценку' : 'Поставить оценку'}
+                                </button>
+                            )}
+                            <FavoriteButton item={media} />
+                        </div>
+                    </div>
+                </div>
+            </section>
 
-            {deleteError && <p role="alert">{deleteError}</p>}
+            <section className="container section details-notes">
+                {media.description && <div><h2>О чём</h2><p>{media.description}</p></div>}
+                {media.note && <div><h2>Моя заметка</h2><p>{media.note}</p></div>}
+                {!media.description && !media.note && (
+                    <p className="hint">Здесь появятся описание и ваша заметка. Их можно добавить в редактировании.</p>
+                )}
+                <div className="actions">
+                    <Link to={`/media/${media.id}/edit`} className="button button-outline">Редактировать</Link>
+                    <button type="button" className="button button-ghost" onClick={() => setDialog('delete')}>Удалить</button>
+                </div>
+            </section>
 
-            <div className="actions">
-                <Link to={`/media/${item.id}/edit`}>Редактировать</Link>
-
-                <button type="button" disabled={deleting}
-                    onClick={() => void handleDelete(item)}>
-                    {deleting ? 'Удаляем…' : 'Удалить'}
-                </button>
-
-                <Link to="/media">К списку записей</Link>
-            </div>
-        </section>
+            {dialog === 'watched' && <WatchedDialog item={media} onClose={() => setDialog('none')} />}
+            {dialog === 'delete' && (
+                <Dialog title={`Удалить «${media.title}»?`} onClose={() => setDialog('none')}>
+                    <p>Запись, оценка, заметка и постер исчезнут навсегда.</p>
+                    <div className="actions">
+                        <button type="button" className="button button-danger" disabled={pending} onClick={confirmDelete}>
+                            {pending ? 'Удаляем…' : 'Удалить'}
+                        </button>
+                        <button type="button" className="button button-ghost" onClick={() => setDialog('none')}>Оставить</button>
+                    </div>
+                </Dialog>
+            )}
+        </>
     )
 }

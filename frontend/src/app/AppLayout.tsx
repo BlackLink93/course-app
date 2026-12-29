@@ -1,57 +1,57 @@
-import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
-import type { AuthState } from '../hooks/useAuth'
+import { useEffect } from 'react'
+import type { ReactNode } from 'react'
+import { Link, NavLink, useLocation } from 'react-router'
+import { Icon } from '../components/Icon'
+import type { IconName } from '../components/Icon'
+import { LoadGate } from '../components/LoadGate'
 import { supabase } from '../lib/supabase'
+import { useStore } from '../store/context'
 
-export function AppLayout({ auth }: { auth: AuthState }) {
-    const [signOutError, setSignOutError] = useState('')
-    const [signingOut, setSigningOut] = useState(false)
+const links: { to: string; name: string; icon: IconName }[] = [
+    { to: '/', name: 'Главная', icon: 'home' },
+    { to: '/media', name: 'Каталог', icon: 'film' },
+    { to: '/tonight', name: 'На вечер', icon: 'dice' },
+    { to: '/stats', name: 'Статистика', icon: 'chart' },
+    { to: '/settings', name: 'Настройки', icon: 'settings' },
+]
+
+export function AppLayout({ children }: { children: ReactNode }) {
+    const { notify } = useStore()
+    const { pathname } = useLocation()
+
+    // Новая страница открывается сверху, а не там, где прокрутили прошлую.
+    useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
     async function handleSignOut() {
-        setSigningOut(true)
-        setSignOutError('')
-        try {
-            // local — выход только из текущего браузера. Подписка useAuth
-            // получит SIGNED_OUT, и личный список сразу исчезнет.
-            const { error } = await supabase.auth.signOut({ scope: 'local' })
-            if (error) throw error
-        } catch (error: unknown) {
-            setSignOutError(error instanceof Error
-                ? error.message : 'Не удалось выйти.')
-        } finally {
-            setSigningOut(false)
-        }
+        // local — выход только из текущего браузера.
+        const { error } = await supabase.auth.signOut({ scope: 'local' })
+        if (error) notify('error', 'Не удалось выйти', 'Попробуйте ещё раз.')
     }
 
     return (
         <div className="app">
-            <header>
-                <p className="app-title">Каталог фильмов и сериалов</p>
-                {auth.status === 'authenticated' && (
-                    <nav aria-label="Основная навигация">
-                        <NavLink to="/media" end>Каталог</NavLink>
-                        <NavLink to="/media/new">Добавить</NavLink>
-                        <NavLink to="/summary">Сводка</NavLink>
+            <a className="skip" href="#main">К содержанию</a>
+            <header className="header">
+                <div className="container header-inner">
+                    <Link to="/" className="logo">КиноВечер</Link>
+                    <nav aria-label="Основное меню">
+                        {links.map((link) => (
+                            <NavLink key={link.to} to={link.to} end={link.to === '/'}>
+                                <Icon name={link.icon} /><span>{link.name}</span>
+                            </NavLink>
+                        ))}
                     </nav>
-                )}
-                {auth.status === 'authenticated' && (
-                    <div className="user-bar">
-                        <span>{auth.session.user.email}</span>
-                        <button type="button" onClick={handleSignOut} disabled={signingOut}>
-                            Выйти
-                        </button>
-                    </div>
-                )}
-                {auth.status === 'guest' && (
-                    <nav aria-label="Вход">
-                        <NavLink to="/auth">Войти</NavLink>
-                    </nav>
-                )}
+                    <Link to="/media/new" className="button header-add" aria-label="Добавить запись"><Icon name="plus" /></Link>
+                    <button type="button" className="button button-ghost" onClick={() => void handleSignOut()}>Выйти</button>
+                </div>
             </header>
-
-            {signOutError && <p role="alert" className="notice">{signOutError}</p>}
-
-            <main><Outlet /></main>
+            <main id="main" tabIndex={-1}><LoadGate>{children}</LoadGate></main>
+            <footer className="footer">
+                <div className="container">
+                    <p className="logo">КиноВечер</p>
+                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы.</p>
+                </div>
+            </footer>
         </div>
     )
 }

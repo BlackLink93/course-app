@@ -1,281 +1,393 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-import type { MediaDraft } from '../types/media'
-import { useGenres } from '../hooks/useGenres'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ClipboardEvent, DragEvent, FormEvent } from 'react'
+import { Link } from 'react-router'
+import { useCatalogSearch } from '../hooks/useCatalogSearch'
+import { useSlow } from '../hooks/useSlow'
+import { errorText, kindLabels, statusLabels, today } from '../lib/text'
+import { getCatalogDetails, tmdbImage } from '../services/catalog'
+import type { CatalogItem } from '../services/catalog'
+import { preparePoster } from '../services/posters'
+import { useStore } from '../store/context'
+import type { MediaDraft, MediaItem, WatchStatus } from '../types/media'
+import { Icon } from './Icon'
+import { Poster } from './Poster'
+import { RatingPicker } from './RatingPicker'
 
 // Первый сохранившийся фильм снят в 1888 году. Верхняя граница оставляет
 // запас для анонсированных фильмов, которые ещё не вышли.
 const minYear = 1888
 const maxYear = new Date().getFullYear() + 5
-const maxDescriptionLength = 500
 
-// Оставляет в строке только цифры и обрезает её до нужной длины.
-function onlyDigits(value: string, maxLength: number): string {
-    return value.replace(/\D/g, '').slice(0, maxLength)
+type NumberField = 'year' | 'runtime' | 'position' | 'season' | 'episode' | 'seasonEpisodes'
+type Field = NumberField | 'title' | 'genre' | 'watchUrl'
+
+const limits: Record<NumberField, [number, number]> = {
+    year: [minYear, maxYear],
+    runtime: [1, 1000],
+    position: [0, 1000],
+    season: [1, 100],
+    episode: [0, 2000],
+    seasonEpisodes: [1, 2000],
 }
 
-type Field = 'title' | 'year' | 'rating' | 'description'
-type FieldErrors = Partial<Record<Field, string>>
+// Пусто — null, негодная ссылка — undefined. http:// заменяем на https://.
+function normalizeUrl(text: string): string | null | undefined {
+    const value = text.trim().replace(/^http:\/\//i, 'https://').replace(/^https:\/\//i, 'https://')
+    if (value === '') return null
+    const valid = value.length <= 1000 && /^https:\/\/[^\s/]+\.\S+$/.test(value) && URL.canParse(value)
+    return valid ? value : undefined
+}
+
+// Постер в форме: undefined — не трогали, null — убрать, Blob — новый файл.
+export type PosterChange = Blob | null | undefined
 
 type MediaFormProps = {
     initialValues: MediaDraft
-    onSave: (draft: MediaDraft) => Promise<void>
+    item?: MediaItem
+    onSave: (draft: MediaDraft, poster: PosterChange) => Promise<void>
     onCancel: () => void
 }
 
-export function MediaForm(props: MediaFormProps) {
-    const [draft, setDraft] = useState(() => ({ ...props.initialValues }))
-    const [error, setError] = useState('')
-    // Год и оценку храним как текст, пока человек печатает: иначе пустое поле
-    // превращается в 0 и его нельзя стереть. В число переводим при сохранении.
-    const [yearText, setYearText] = useState(() => String(props.initialValues.year))
-    const [ratingText, setRatingText] = useState(() => String(props.initialValues.rating))
-    const { load, retry } = useGenres()
-    const genres = load.status === 'success' ? load.data : []
-    const selectedGenreExists = genres.some((genre) => genre.id === draft.genre)
-    const canSave = load.status === 'success' && selectedGenreExists
-
-    // Поле показывает ошибку после того, как из него ушли, или после попытки
-    // сохранить. Так сообщения не появляются, пока человек ещё ничего не ввёл.
-    const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
+export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormProps) {
+    const { items, genres, accessToken, reload } = useStore()
+    const [draft, setDraft] = useState(initialValues)
+    // Числа храним как текст, пока человек печатает: иначе поле нельзя очистить.
+    const [numbers, setNumbers] = useState<Record<NumberField, string>>(() => ({
+        year: String(initialValues.year),
+        runtime: String(initialValues.runtime ?? ''),
+        position: String(initialValues.position ?? ''),
+        season: String(initialValues.season ?? ''),
+        episode: String(initialValues.episode ?? ''),
+        seasonEpisodes: String(initialValues.seasonEpisodes ?? ''),
+    }))
+    const [poster, setPoster] = useState<PosterChange>(undefined)
+    const [posterError, setPosterError] = useState('')
     const [submitted, setSubmitted] = useState(false)
-    // ЛР 6: сохранение идёт в Supabase. pending блокирует повторную отправку,
-    // submitError показывает ошибку сети или базы, не стирая введённые значения.
     const [pending, setPending] = useState(false)
     const [submitError, setSubmitError] = useState('')
+    const slow = useSlow(pending)
+    // Что искать в кинобазе. Пусто — подсказки закрыты.
+    const [search, setSearch] = useState('')
+    const [filling, setFilling] = useState(false)
+    const suggestions = useCatalogSearch(search, accessToken)
+    const fileInput = useRef<HTMLInputElement>(null)
 
-    function validate(): FieldErrors {
-        const errors: FieldErrors = {}
+    const preview = useMemo(() => poster ? URL.createObjectURL(poster) : '', [poster])
+    useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
-        const title = draft.title.trim()
-        if (title === '') {
-            errors.title = 'Укажите название.'
-        } else if (title.length < 3 || title.length > 100) {
-            errors.title = 'Название должно содержать от 3 до 100 символов.'
-        }
-
-        const yearValue = yearText.trim()
-        if (yearValue === '') {
-            errors.year = 'Укажите год выхода.'
-        } else if (!/^\d{4}$/.test(yearValue)) {
-            errors.year = 'Год выхода должен состоять из четырёх цифр.'
-        } else if (Number(yearValue) < minYear || Number(yearValue) > maxYear) {
-            errors.year = `Год выхода должен быть от ${minYear} до ${maxYear}.`
-        }
-
-        const ratingValue = ratingText.trim()
-        if (ratingValue === '') {
-            errors.rating = 'Укажите оценку.'
-        } else if (!/^\d+$/.test(ratingValue) ||
-            Number(ratingValue) < 1 || Number(ratingValue) > 10) {
-            errors.rating = 'Оценка должна быть целым числом от 1 до 10.'
-        }
-
-        if (draft.description.trim().length > maxDescriptionLength) {
-            errors.description =
-                `Описание должно быть не длиннее ${maxDescriptionLength} символов.`
-        }
-
-        return errors
+    // Проверяем только те поля, которые сейчас видны.
+    const visible: NumberField[] = ['year', 'runtime']
+    if (draft.status === 'watching') {
+        visible.push(...(draft.kind === 'series'
+            ? ['season', 'episode', 'seasonEpisodes'] as const : ['position'] as const))
     }
 
-    const fieldErrors = validate()
+    const errors: Partial<Record<Field, string>> = {}
+    if (draft.title.trim() === '') errors.title = 'Укажите название'
+    if (!genres.some((genre) => genre.id === draft.genre)) errors.genre = 'Выберите жанр'
+    for (const name of visible) {
+        const [min, max] = limits[name]
+        const text = numbers[name]
+        if (text === '' && name !== 'year') continue
+        if (text === '' || Number(text) < min || Number(text) > max) {
+            errors[name] = `От ${min} до ${max}`
+        }
+    }
+    const watchUrl = normalizeUrl(draft.watchUrl ?? '')
+    if (watchUrl === undefined) errors.watchUrl = 'Скопируйте адрес страницы целиком, он начинается с https://'
+    const shown = submitted ? errors : {}
 
-    function shownError(field: Field): string | undefined {
-        return touched[field] || submitted ? fieldErrors[field] : undefined
+    const title = draft.title.trim().toLowerCase()
+    const twin = title === '' ? undefined : items.find((other) => other.id !== item?.id &&
+        other.title.toLowerCase() === title && other.kind === draft.kind)
+
+    // Заполняет форму данными из кинобазы. Своё описание не заменяет.
+    async function chooseSuggestion(choice: CatalogItem) {
+        setSearch('')
+        setFilling(true)
+        setPosterError('')
+        try {
+            const found = await getCatalogDetails(choice, accessToken)
+            const season = Number(numbers.season || 1)
+            setDraft((current) => ({
+                ...current,
+                title: found.title.slice(0, 150),
+                kind: found.kind,
+                genre: found.genre ?? current.genre,
+                description: current.description.trim() || found.description,
+                tmdbPoster: found.poster ?? current.tmdbPoster,
+            }))
+            setNumbers((current) => ({
+                ...current,
+                year: found.year ? String(found.year) : current.year,
+                runtime: found.runtime ? String(found.runtime) : current.runtime,
+                seasonEpisodes: String(found.seasons[season] ?? current.seasonEpisodes),
+            }))
+        } catch (error: unknown) {
+            setPosterError(errorText(error, 'Не удалось получить данные о фильме.'))
+        } finally {
+            setFilling(false)
+        }
     }
 
-    function markTouched(field: Field) {
-        setTouched((current) => ({ ...current, [field]: true }))
+    async function choosePoster(file: Blob | undefined | null) {
+        if (!file) return
+        setPosterError('')
+        try {
+            setPoster(await preparePoster(file))
+        } catch (error: unknown) {
+            setPosterError(errorText(error, 'Не удалось открыть картинку.'))
+        }
+    }
+
+    function handlePaste(event: ClipboardEvent) {
+        const file = [...event.clipboardData.files].find((entry) => entry.type.startsWith('image/'))
+        if (!file) return
+        event.preventDefault()
+        void choosePoster(file)
+    }
+
+    function handleDrop(event: DragEvent) {
+        event.preventDefault()
+        void choosePoster(event.dataTransfer.files[0])
     }
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
         if (pending) return
-
-        if (!canSave) {
-            setError('Дождитесь справочника и выберите доступный жанр.')
-            return
-        }
-
         setSubmitted(true)
-        if (Object.keys(fieldErrors).length > 0) {
-            setError('Заполните обязательные поля и исправьте ошибки, отмеченные выше.')
+        const firstError = Object.keys(errors)[0]
+        if (firstError) {
+            document.getElementById(`media-${firstError}`)?.focus()
             return
         }
 
-        setError('')
+        const number = (name: NumberField) =>
+            visible.includes(name) && numbers[name] !== '' ? Number(numbers[name]) : null
+        const watched = draft.status === 'watched'
+
+        setPending(true)
+        setSubmitError('')
         try {
-            setPending(true)
-            setSubmitError('')
-            await props.onSave({
+            await onSave({
                 ...draft,
                 title: draft.title.trim(),
                 description: draft.description.trim(),
-                year: Number(yearText.trim()),
-                rating: Number(ratingText.trim()),
-            })
+                note: draft.note.trim(),
+                watchUrl: watchUrl ?? null,
+                year: Number(numbers.year),
+                rating: watched ? draft.rating : null,
+                watchedOn: watched ? draft.watchedOn || null : null,
+                runtime: number('runtime'),
+                position: number('position'),
+                season: number('season'),
+                episode: number('episode'),
+                seasonEpisodes: number('seasonEpisodes'),
+            }, poster)
         } catch (error: unknown) {
-            setSubmitError(error instanceof Error
-                ? error.message : 'Не удалось сохранить запись.')
-        } finally {
+            setSubmitError(errorText(error, 'Не удалось сохранить запись.'))
             setPending(false)
         }
     }
 
+    function numberInput(name: NumberField, label: string, placeholder: string) {
+        return (
+            <label className="field">
+                {label}
+                <input id={`media-${name}`} inputMode="numeric" value={numbers[name]} placeholder={placeholder}
+                    aria-invalid={shown[name] ? true : undefined}
+                    onChange={(event) => setNumbers({
+                        ...numbers, [name]: event.target.value.replace(/\D/g, '').slice(0, 4),
+                    })} />
+                {shown[name] && <span className="field-error">{shown[name]}</span>}
+            </label>
+        )
+    }
+
+    function changeStatus(status: WatchStatus) {
+        setDraft({
+            ...draft, status,
+            watchedOn: status === 'watched' ? draft.watchedOn ?? today() : draft.watchedOn,
+        })
+    }
+
+    const ownPath = poster === undefined ? item?.posterPath ?? null : null
+    const hasPicture = Boolean(poster || ownPath || draft.tmdbPoster)
+    const searchLink = `https://yandex.ru/images/search?${new URLSearchParams({
+        text: `${draft.title.trim()} ${numbers.year} постер`,
+    })}`
+
     return (
-        <form onSubmit={(event) => void handleSubmit(event)} noValidate>
-            <p className="form-note">
-                Поля, отмеченные <span className="required-mark">*</span>, обязательны для заполнения.
-            </p>
-
-            <label htmlFor="media-title">
-                Название <span className="required-mark">*</span>
-            </label>
-            <input id="media-title" value={draft.title} required maxLength={100}
-                aria-invalid={shownError('title') ? true : undefined}
-                aria-describedby={shownError('title') ? 'media-title-error' : undefined}
-                onBlur={() => markTouched('title')}
-                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-            />
-            {shownError('title') && (
-                <p id="media-title-error" className="field-error">{shownError('title')}</p>
-            )}
-
-            <label htmlFor="media-description">Описание</label>
-            <textarea id="media-description" value={draft.description}
-                maxLength={maxDescriptionLength}
-                aria-invalid={shownError('description') ? true : undefined}
-                aria-describedby={shownError('description') ? 'media-description-error' : undefined}
-                onBlur={() => markTouched('description')}
-                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-            />
-            {shownError('description') && (
-                <p id="media-description-error" className="field-error">
-                    {shownError('description')}
-                </p>
-            )}
-
-            <label htmlFor="media-kind">
-                Тип <span className="required-mark">*</span>
-            </label>
-            <select id="media-kind" value={draft.kind} onChange={(e) => {
-                const kind = e.target.value
-                if (kind === 'movie' || kind === 'series') {
-                    setDraft({ ...draft, kind })
-                }
-            }}>
-                <option value="movie">Фильм</option>
-                <option value="series">Сериал</option>
-            </select>
-
-            <label htmlFor="media-status">
-                Статус просмотра <span className="required-mark">*</span>
-            </label>
-            <select id="media-status" value={draft.status} onChange={(e) => {
-                const status = e.target.value
-                if (status === 'planned' || status === 'watching' || status === 'watched') {
-                    setDraft({ ...draft, status })
-                }
-            }}>
-                <option value="planned">Запланировано</option>
-                <option value="watching">Смотрю</option>
-                <option value="watched">Просмотрено</option>
-            </select>
-
-            <label htmlFor="media-year">
-                Год выхода <span className="required-mark">*</span>
-            </label>
-            <input id="media-year" type="text" inputMode="numeric" value={yearText} required
-                maxLength={4} placeholder="Например, 2014"
-                aria-invalid={shownError('year') ? true : undefined}
-                aria-describedby={shownError('year') ? 'media-year-error' : undefined}
-                onBlur={() => markTouched('year')}
-                onChange={(e) => setYearText(onlyDigits(e.target.value, 4))}
-            />
-            {shownError('year') && (
-                <p id="media-year-error" className="field-error">{shownError('year')}</p>
-            )}
-
-            <label htmlFor="media-rating">
-                Оценка <span className="required-mark">*</span>
-            </label>
-            <input id="media-rating" type="text" inputMode="numeric" value={ratingText} required
-                maxLength={2} placeholder="От 1 до 10"
-                aria-invalid={shownError('rating') ? true : undefined}
-                aria-describedby={shownError('rating') ? 'media-rating-error' : undefined}
-                onBlur={() => markTouched('rating')}
-                onChange={(e) => setRatingText(onlyDigits(e.target.value, 2))}
-            />
-            {shownError('rating') && (
-                <p id="media-rating-error" className="field-error">{shownError('rating')}</p>
-            )}
-
-            <label htmlFor="media-genre">
-                Жанр <span className="required-mark">*</span>
-            </label>
-            <select id="media-genre" value={draft.genre} required
-                disabled={load.status !== 'success' || genres.length === 0}
-                onChange={(e) => setDraft({ ...draft, genre: e.target.value })}>
-                <option value="">Выберите жанр</option>
-                {draft.genre !== '' && !selectedGenreExists && (
-                    <option value={draft.genre} disabled>
-                        Текущий код: {draft.genre} — выберите доступный жанр
-                    </option>
-                )}
-                {genres.map((genre) => (
-                    <option key={genre.id} value={genre.id}>{genre.name}</option>
-                ))}
-            </select>
-
-            {load.status === 'success' && (
-                // Кнопка видна только после успешной загрузки. Нажатие переводит
-                // справочник в loading, и на это время кнопка скрывается — так повторный
-                // запрос нельзя запустить, пока идёт предыдущий.
-                <button type="button" onClick={retry}>
-                    Обновить справочник
+        <form className="media-form" noValidate onPaste={handlePaste}
+            onSubmit={(event) => void handleSubmit(event)}>
+            <div className="form-poster" onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
+                {preview
+                    ? <div className="poster"><img src={preview} alt="Выбранный постер" /></div>
+                    : <Poster item={{
+                        title: draft.title.trim() || 'Название',
+                        genre: draft.genre,
+                        posterPath: ownPath,
+                        tmdbPoster: draft.tmdbPoster,
+                    }} />}
+                <input ref={fileInput} type="file" accept="image/*" hidden
+                    onChange={(event) => {
+                        void choosePoster(event.target.files?.[0])
+                        event.target.value = ''
+                    }} />
+                <button type="button" className="button button-outline" onClick={() => fileInput.current?.click()}>
+                    {hasPicture ? 'Заменить постер' : 'Загрузить постер'}
                 </button>
-            )}
-            {load.status === 'success' && genres.length > 0 && draft.genre === '' && (
-                <p className="field-error">
-                    Выберите жанр — без него кнопка «Сохранить» недоступна.
+                {hasPicture && (
+                    <button type="button" className="button button-ghost" onClick={() => {
+                        // Сначала убираем свою картинку, потом постер из кинобазы.
+                        if (poster || ownPath) setPoster(null)
+                        else setDraft({ ...draft, tmdbPoster: null })
+                    }}>
+                        Убрать постер
+                    </button>
+                )}
+                {posterError && <p role="alert" className="field-error">{posterError}</p>}
+                <p className="hint">
+                    Можно перетащить файл сюда или вставить картинку через Ctrl+V.
+                    {title !== '' && (
+                        <> <a href={searchLink} target="_blank" rel="noopener noreferrer">Найти постер в Яндексе</a></>
+                    )}
                 </p>
-            )}
-            {load.status === 'loading' && (
-                <p role="status">Загружаем жанры…</p>
-            )}
-            {load.status === 'error' && (
-                <div>
-                    <p role="alert">{load.message}</p>
-                    <button type="button" onClick={retry}>Повторить</button>
+            </div>
+
+            <div className="form-fields">
+                <div className="segmented" role="group" aria-label="Тип">
+                    <button type="button" aria-pressed={draft.kind === 'movie'}
+                        onClick={() => setDraft({ ...draft, kind: 'movie' })}>Фильм</button>
+                    <button type="button" aria-pressed={draft.kind === 'series'}
+                        onClick={() => setDraft({ ...draft, kind: 'series' })}>Сериал</button>
                 </div>
-            )}
-            {load.status === 'success' && genres.length === 0 && (
-                <div>
-                    <p role="status">Жанров пока нет. Сохранение недоступно.</p>
-                    <button type="button" onClick={retry}>Повторить</button>
+
+                <label className="field">
+                    Название
+                    <input id="media-title" value={draft.title} maxLength={150} autoFocus={!item}
+                        autoComplete="off"
+                        aria-invalid={shown.title ? true : undefined}
+                        onChange={(event) => {
+                            setDraft({ ...draft, title: event.target.value })
+                            setSearch(event.target.value)
+                        }} />
+                    {shown.title && <span className="field-error">{shown.title}</span>}
+                </label>
+                {suggestions.length > 0 && (
+                    <div className="suggestions" role="group" aria-label="Подсказки из кинобазы">
+                        {suggestions.map((choice) => (
+                            <button key={`${choice.kind}${choice.id}`} type="button"
+                                onClick={() => void chooseSuggestion(choice)}>
+                                {choice.poster
+                                    ? <img src={tmdbImage(choice.poster, 'w92')} alt="" loading="lazy" />
+                                    : <span className="no-poster"><Icon name="film" /></span>}
+                                <span>
+                                    <b>{choice.title}</b>
+                                    {[kindLabels[choice.kind], choice.year].filter(Boolean).join(' · ')}
+                                </span>
+                            </button>
+                        ))}
+                        <button type="button" className="link" onClick={() => setSearch('')}>Закрыть подсказки</button>
+                    </div>
+                )}
+                {filling && <p role="status" className="hint">Заполняем…</p>}
+                {item && search === '' && !filling && draft.title.trim().length > 1 && (
+                    <button type="button" className="link self-start" onClick={() => setSearch(draft.title)}>
+                        Найти в кинобазе
+                    </button>
+                )}
+                {twin && (
+                    <p className="hint">
+                        Похоже, это уже есть в каталоге: <Link to={`/media/${twin.id}`}>{twin.title}, {twin.year}</Link>
+                    </p>
+                )}
+
+                <div className="field-row">
+                    <label className="field">
+                        Жанр
+                        <select id="media-genre" value={draft.genre} disabled={genres.length === 0}
+                            aria-invalid={shown.genre ? true : undefined}
+                            onChange={(event) => setDraft({ ...draft, genre: event.target.value })}>
+                            <option value="">Выберите жанр</option>
+                            {genres.map((genre) => (
+                                <option key={genre.id} value={genre.id}>{genre.name}</option>
+                            ))}
+                        </select>
+                        {shown.genre && <span className="field-error">{shown.genre}</span>}
+                    </label>
+                    {numberInput('year', 'Год выхода', '2026')}
+                    {numberInput('runtime', draft.kind === 'movie' ? 'Длительность, мин' : 'Серия длится, мин', '120')}
                 </div>
-            )}
-            {load.status === 'success' && genres.length > 0 &&
-                draft.genre !== '' && !selectedGenreExists && (
-                <p role="status">
-                    Жанра с кодом «{draft.genre}» нет в справочнике. Выберите доступный жанр.
-                </p>
-            )}
+                {genres.length === 0 && (
+                    <p className="hint">
+                        Жанры не загрузились. <button type="button" className="link" onClick={reload}>Повторить</button>
+                    </p>
+                )}
 
-            <label htmlFor="media-favorite">В избранном</label>
-            <input id="media-favorite" type="checkbox" checked={draft.favorite}
-                onChange={(e) => setDraft({ ...draft, favorite: e.target.checked })}
-            />
+                <div className="segmented" role="group" aria-label="Статус просмотра">
+                    {(Object.keys(statusLabels) as WatchStatus[]).map((status) => (
+                        <button key={status} type="button" aria-pressed={draft.status === status}
+                            onClick={() => changeStatus(status)}>{statusLabels[status]}</button>
+                    ))}
+                </div>
 
-            {error && <p role="alert">{error}</p>}
-            {submitError && <p role="alert">{submitError}</p>}
+                {draft.status === 'watching' && draft.kind === 'series' && (
+                    <div className="field-row">
+                        {numberInput('season', 'Сезон', '1')}
+                        {numberInput('episode', 'Просмотрено серий', '0')}
+                        {numberInput('seasonEpisodes', 'Всего в сезоне', '10')}
+                    </div>
+                )}
+                {draft.status === 'watching' && draft.kind === 'movie' &&
+                    numberInput('position', 'На какой минуте остановились', '45')}
+                {draft.status === 'watched' && (
+                    <>
+                        <RatingPicker value={draft.rating}
+                            onChange={(rating) => setDraft({ ...draft, rating })} />
+                        <label className="field">
+                            Когда посмотрели
+                            <input type="date" value={draft.watchedOn ?? ''} max={today()}
+                                onChange={(event) => setDraft({ ...draft, watchedOn: event.target.value })} />
+                        </label>
+                    </>
+                )}
 
-            <button type="submit" disabled={!canSave || pending}>
-                {pending ? 'Сохраняем…' : 'Сохранить'}
-            </button>
-            <button type="button" onClick={props.onCancel}>Отмена</button>
+                <label className="field">
+                    Где смотреть
+                    <input id="media-watchUrl" type="url" inputMode="url" value={draft.watchUrl ?? ''}
+                        placeholder="Вставьте ссылку на фильм или сериал"
+                        aria-invalid={shown.watchUrl ? true : undefined}
+                        onChange={(event) => setDraft({ ...draft, watchUrl: event.target.value })} />
+                    {shown.watchUrl && <span className="field-error">{shown.watchUrl}</span>}
+                </label>
+
+                <label className="field">
+                    О чём
+                    <textarea rows={3} maxLength={500} value={draft.description}
+                        onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+                </label>
+                <label className="field">
+                    Моя заметка
+                    <textarea rows={3} maxLength={2000} value={draft.note}
+                        placeholder="Кто посоветовал, что запомнилось"
+                        onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
+                </label>
+                <label className="checkbox">
+                    <input type="checkbox" checked={draft.favorite}
+                        onChange={(event) => setDraft({ ...draft, favorite: event.target.checked })} />
+                    <Icon name="heart" size={18} /> В избранное
+                </label>
+
+                {submitError && <p role="alert" className="field-error">{submitError}</p>}
+                {slow && <p role="status" className="hint">Сервер просыпается, это может занять около минуты…</p>}
+                <div className="actions">
+                    <button type="submit" className="button" disabled={pending || filling}>
+                        {pending ? 'Сохраняем…' : 'Сохранить'}
+                    </button>
+                    <button type="button" className="button button-ghost" onClick={onCancel}>Отмена</button>
+                </div>
+            </div>
         </form>
     )
 }
-

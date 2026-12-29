@@ -1,65 +1,48 @@
-import { Link, useParams, useNavigate } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { MediaForm } from '../components/MediaForm'
-import { ItemsStatus } from '../components/ItemsStatus'
-import type { ItemsLoad, MediaItem, MediaDraft } from '../types/media'
+import type { PosterChange } from '../components/MediaForm'
+import { errorText } from '../lib/text'
+import { useStore } from '../store/context'
+import type { MediaDraft } from '../types/media'
+import { MissingMedia } from './MissingMedia'
 
-type EditMediaPageProps = {
-    items: MediaItem[]
-    load: ItemsLoad
-    onRetry: () => void
-    onUpdate: (id: string, draft: MediaDraft) => Promise<void>
-}
-
-export function EditMediaPage({ items, load, onRetry, onUpdate }: EditMediaPageProps) {
+export function EditMediaPage() {
     const { id } = useParams()
+    const { items, update, setPoster, notify } = useStore()
     const navigate = useNavigate()
-
-    // Пока список не загружен, нельзя говорить «запись не найдена».
-    if (load.status !== 'success') {
-        return (
-            <section>
-                <h1>Редактирование записи</h1>
-                <ItemsStatus load={load} onRetry={onRetry} />
-            </section>
-        )
-    }
-
     const item = items.find((media) => media.id === id)
 
     // Чужая запись скрыта RLS и выглядит так же, как несуществующая.
-    if (!item) {
-        return (
-            <section>
-                <h1>Запись не найдена</h1>
-                <p>Такой записи нет в каталоге.</p>
-                <Link to="/media">К списку записей</Link>
-            </section>
-        )
-    }
+    if (!item) return <MissingMedia />
 
-    const initialValues: MediaDraft = {
-        title: item.title,
-        description: item.description,
-        kind: item.kind,
-        status: item.status,
-        year: item.year,
-        rating: item.rating,
-        genre: item.genre,
-        favorite: item.favorite,
+    const {
+        title, description, kind, status, year, rating, genre, favorite, note,
+        watchedOn, runtime, position, season, episode, seasonEpisodes, watchUrl, tmdbPoster,
+    } = item
+
+    async function handleSave(draft: MediaDraft, poster: PosterChange) {
+        if (!item) return
+        const saved = await update(item.id, draft)
+        if (poster !== undefined) {
+            try {
+                await setPoster(saved, poster)
+            } catch (error: unknown) {
+                notify('error', 'Постер не сохранился', errorText(error, ''))
+            }
+        }
+        notify('success', 'Сохранено')
+        navigate(`/media/${saved.id}`, { replace: true })
     }
 
     return (
-        <section>
-            <h1>Редактирование записи</h1>
-            <MediaForm
-                key={item.id}
-                initialValues={initialValues}
-                onSave={async (draft) => {
-                    await onUpdate(item.id, draft)
-                    navigate(`/media/${item.id}`)
+        <section className="container section">
+            <h1>Редактирование</h1>
+            <MediaForm key={item.id} item={item}
+                initialValues={{
+                    title, description, kind, status, year, rating, genre, favorite, note,
+                    watchedOn, runtime, position, season, episode, seasonEpisodes, watchUrl, tmdbPoster,
                 }}
-                onCancel={() => navigate(`/media/${item.id}`)}
-            />
+                onSave={handleSave} onCancel={() => navigate(-1)} />
         </section>
     )
 }

@@ -17,3 +17,7 @@ if (!Number.isInteger(port) || port < 1) {
     throw new Error('PORT должен быть целым положительным числом')
 }
 export const host = process.env.HOST ?? '0.0.0.0'
+
+// Ключ кинобазы TMDB. Необязательный: без него сайт работает, но сам постеры не ищет.
+export const tmdbToken = process.env.TMDB_TOKEN?.trim() ?? ''
+export const tmdbApiUrl = process.env.TMDB_API_URL ?? 'https://api.themoviedb.org/3'

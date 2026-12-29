@@ -10,8 +10,15 @@ export const authOptions = {
     detectSessionInUrl: false,
 }
 
+// Если Supabase молчит дольше 10 секунд, запрос прерывается, а не висит.
+export const fetchWithTimeout: typeof fetch = (input, init) =>
+    fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(10_000) })
+
 // Этот клиент нужен только для проверки токена.
-const authClient = createClient(supabaseUrl, publishableKey, { auth: authOptions })
+const authClient = createClient(supabaseUrl, publishableKey, {
+    auth: authOptions,
+    global: { fetch: fetchWithTimeout },
+})
 
 // Проверяет, кто прислал запрос. Без верного токена — 401.
 export async function requireUser(request: Request, response: Response, next: NextFunction) {
@@ -25,6 +32,10 @@ export async function requireUser(request: Request, response: Response, next: Ne
     }
 
     const { data, error } = await authClient.auth.getUser(token)
+    // Supabase недоступен — это не повод просить человека войти снова.
+    if (error && (!error.status || error.status >= 500)) {
+        throw new HttpError(503, 'AUTH_UNAVAILABLE', 'Сервис входа временно недоступен')
+    }
     if (error || !data.user) {
         throw new HttpError(401, 'UNAUTHORIZED', 'Сессия недействительна')
     }

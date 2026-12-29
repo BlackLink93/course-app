@@ -1,30 +1,28 @@
 import { Link } from 'react-router'
+import { getProgress, kindLabels, statusLabels } from '../lib/text'
 import type { MediaItem } from '../types/media'
+import { FavoriteButton } from './FavoriteButton'
+import { Poster } from './Poster'
 
-type MediaCardProps = { item: MediaItem }
+export function MediaCard({ item }: { item: MediaItem }) {
+    const progress = item.status === 'watching' ? getProgress(item) : null
 
-const kindLabels: Record<string, string> = {
-    movie: 'Фильм',
-    series: 'Сериал',
-}
-
-const statusLabels: Record<string, string> = {
-    planned: 'Запланировано',
-    watching: 'Смотрю',
-    watched: 'Просмотрено',
-}
-
-export function MediaCard({ item }: MediaCardProps) {
     return (
         <article className="media-card">
-            <h2>
-                <Link to={`/media/${item.id}`}>{item.title}</Link>
-            </h2>
-            <p>{item.description}</p>
-            <p>{kindLabels[item.kind]}, {item.year}</p>
-            <p>Жанр: {item.genreName}</p>
-            <p>Статус: {statusLabels[item.status]}</p>
-            <p>Оценка: {item.rating} из 10</p>
+            <Link to={`/media/${item.id}`} className="media-card-link">
+                <Poster item={item} />
+                <h3>{item.title}</h3>
+            </Link>
+            <span className={`badge badge-${item.status}`}>
+                {item.status === 'watched' && item.rating ? `★ ${item.rating}` : statusLabels[item.status]}
+            </span>
+            <FavoriteButton item={item} />
+            {progress?.share != null && (
+                <div className="progress"><span style={{ width: `${progress.share * 100}%` }} /></div>
+            )}
+            <p className="meta">
+                {progress ? progress.text : `${kindLabels[item.kind]} · ${item.year} · ${item.genreName}`}
+            </p>
         </article>
     )
 }
