@@ -4,9 +4,7 @@ import type { Plugin } from 'vite'
 
 // Правила безопасности страницы (CSP). Браузер разрешит сайту обмениваться данными
 // только с нашим сервером и нашей базой, а картинки брать ещё из TMDB.
-// Чужие окна — только плееры известных видеосервисов, скрипты — только наши.
-// media-src https: нужен для прямых ссылок на видео: так загружается только картинка и звук.
-// Локальные видеофайлы и субтитры проигрываются в браузере через blob: и никуда не загружаются.
+// Чужое окно — только плеер YouTube для трейлеров, скрипты — только наши.
 function contentSecurityPolicy(env: Record<string, string>): Plugin {
     return {
         name: 'content-security-policy',
@@ -21,12 +19,8 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
                 "style-src 'self'",
                 "font-src 'self'",
                 `img-src 'self' blob: ${supabase} https://image.tmdb.org`,
-                "media-src 'self' blob: https:",
                 `connect-src 'self' ${supabase} ${api}`,
-                [
-                    'frame-src https://www.youtube-nocookie.com https://rutube.ru https://vkvideo.ru',
-                    'https://ok.ru https://player.vimeo.com https://geo.dailymotion.com',
-                ].join(' '),
+                'frame-src https://www.youtube-nocookie.com',
                 "manifest-src 'self'",
                 "base-uri 'none'",
                 "form-action 'none'",

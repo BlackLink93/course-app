@@ -7,7 +7,7 @@ import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
 import { formatMinutes, getProgress, plural } from './text'
 import { elapsedMinutes, estimateWatchedMinute } from './watchSession'
-import { getWatchSource, normalizeUrl } from './watchSource'
+import { isSafeUrl, normalizeUrl } from './watchUrl'
 
 describe('text helpers', () => {
     it('declines Russian plurals properly', () => {
@@ -157,36 +157,16 @@ describe('kinopoisk', () => {
     })
 })
 
-describe('watch source', () => {
-    const src = (link: string, minute: number | null = null) => {
-        const source = getWatchSource(link, minute)
-        return source && `${source.type} ${source.src}`
-    }
-
-    it('turns links of video services into their official players', () => {
-        expect(src('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5', 2)).toContain('frame https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?')
-        expect(src('https://youtu.be/dQw4w9WgXcQ', 2)).toContain('start=120')
-        const id = '0123456789abcdef0123456789abcdef'
-        expect(src(`https://rutube.ru/video/private/${id}/?p=key`)).toBe(`frame https://rutube.ru/play/embed/${id}/?p=key&autoplay=true`)
-        expect(src('https://vk.com/video?z=video-1_22%2Fpl')).toContain('video_ext.php?oid=-1&id=22')
-        expect(src('https://m.ok.ru/video/123456')).toContain('https://ok.ru/videoembed/123456')
-        expect(src('https://vimeo.com/76979871/abc123')).toContain('player.vimeo.com/video/76979871?h=abc123')
-        expect(src('https://dai.ly/x8abc')).toContain('player.html?video=x8abc')
-    })
-
-    it('plays direct files and only links to other sites', () => {
-        expect(src('https://cdn.example.com/a/film.MP4?key=1')).toBe('file https://cdn.example.com/a/film.MP4?key=1')
-        expect(src('https://www.ivi.ru/watch/1')).toBe('site https://www.ivi.ru/watch/1')
-        expect(src('https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ')).toMatch(/^site /)
-        expect(src('https://rutube.ru/channel/1')).toMatch(/^site /)
-        for (const bad of ['javascript:alert(1)', 'http://youtu.be/dQw4w9WgXcQ', 'https://user@ok.ru/video/1', 'x']) {
-            expect(src(bad)).toBeNull()
+describe('watch link', () => {
+    it('opens only plain https pages', () => {
+        expect(isSafeUrl('https://www.ivi.ru/watch/1')).toBe(true)
+        for (const bad of [null, '', 'javascript:alert(1)', 'data:text/html,x', 'http://ivi.ru/1', 'https://user@ivi.ru/1', 'x']) {
+            expect(isSafeUrl(bad)).toBe(false)
         }
     })
 
     it('cleans pasted text', () => {
         expect(normalizeUrl('  http://ok.ru/video/1 ')).toBe('https://ok.ru/video/1')
-        expect(normalizeUrl('<iframe width="1" src="//ok.ru/videoembed/1"></iframe>')).toBe('https://ok.ru/videoembed/1')
         expect(normalizeUrl('')).toBeNull()
         expect(normalizeUrl('javascript:alert(1)')).toBeUndefined()
     })

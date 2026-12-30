@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent, FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useCatalogSearch } from '../hooks/useCatalogSearch'
 import { useSlow } from '../hooks/useSlow'
 import { extractKinopoiskId } from '../lib/kinopoisk'
 import { errorText, kindLabels, maxYear, minYear, statusLabels, today } from '../lib/text'
-import { getWatchSource, normalizeUrl, playableServices } from '../lib/watchSource'
+import { normalizeUrl } from '../lib/watchUrl'
 import { getCatalogDetails, tmdbImage } from '../services/catalog'
 import type { CatalogItem } from '../services/catalog'
 import { preparePoster } from '../services/posters'
@@ -64,6 +64,13 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
     const fileInput = useRef<HTMLInputElement>(null)
 
     const preview = useMemo(() => poster ? URL.createObjectURL(poster) : '', [poster])
+    // С кнопки «Ссылка для просмотра» сразу попадаем в поле ссылки.
+    const { hash } = useLocation()
+    useEffect(() => {
+        if (hash !== '#media-watchUrl') return
+        const frame = requestAnimationFrame(() => document.getElementById('media-watchUrl')?.focus())
+        return () => cancelAnimationFrame(frame)
+    }, [hash])
     useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
     // Проверяем только те поля, которые сейчас видны.
@@ -101,7 +108,6 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
     const watchUrl = normalizeUrl(draft.watchUrl ?? '')
     if (watchUrl === undefined) errors.watchUrl = 'Скопируйте адрес страницы целиком, он начинается с https://'
     const pastedId = extractKinopoiskId(draft.watchUrl ?? '')
-    const source = getWatchSource(watchUrl ?? null)
     const shown = submitted ? errors : {}
 
     const title = draft.title.trim().toLowerCase()
@@ -206,7 +212,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 cast: draft.cast.trim(),
                 extraGenres: draft.extraGenres.filter((id) => id !== draft.genre).slice(0, 5),
                 // Ссылка на Кинопоиск — это номер фильма, а не место просмотра.
-                watchUrl: pastedId ? null : watchUrl ?? null,
+                watchUrl: watchUrl ?? null,
                 sourceId: pastedId ?? draft.sourceId,
                 year: Number(numbers.year),
                 rating: watched || draft.status === 'dropped' ? draft.rating : null,
@@ -447,15 +453,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                         onChange={(event) => setDraft({ ...draft, watchUrl: event.target.value })} />
                     {shown.watchUrl && <span className="field-error">{shown.watchUrl}</span>}
                     <span className="hint">
-                        {pastedId
-                            ? 'Это страница Кинопоиска: на неё поведёт кнопка «Кинопоиск».'
-                            : source?.type === 'frame'
-                                ? `Откроется прямо в «Кинозале», плеер ${source.service}.`
-                                : source?.type === 'file'
-                                    ? 'Видеофайл откроется прямо в «Кинозале».'
-                                    : source
-                                        ? `${source.host} не показывает фильмы на других сайтах, поэтому откроется в новой вкладке.`
-                                        : `В «Кинозале» открываются ${playableServices}, а также прямые ссылки на видео. Кнопка Кинопоиска появится сама.`}
+                        Кнопка «Смотреть» откроет этот адрес в новой вкладке. Ссылка на Кинопоиск появится сама.
                     </span>
                 </label>
 

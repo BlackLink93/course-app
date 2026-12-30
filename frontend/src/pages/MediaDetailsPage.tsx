@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { Cinema } from '../components/Cinema'
+import { Link, useNavigate, useParams } from 'react-router'
 import { CollectionsDialog } from '../components/CollectionsDialog'
 import { ProgressActions } from '../components/ContinueCard'
 import { Dialog } from '../components/Dialog'
@@ -11,7 +10,7 @@ import { Poster } from '../components/Poster'
 import { Recommendations } from '../components/Recommendations'
 import { TrailerPlayer } from '../components/TrailerPlayer'
 import { WatchedDialog } from '../components/WatchedDialog'
-import { KinopoiskLink } from '../components/WatchLink'
+import { KinopoiskLink, WatchLink } from '../components/WatchLink'
 import { WatchProviders } from '../components/WatchProviders'
 import { errorText, formatDate, formatMinutes, getProgress, kindLabels, plural, statusLabels, today } from '../lib/text'
 import { getKinopoiskId } from '../services/catalog'
@@ -25,9 +24,6 @@ export function MediaDetailsPage() {
     const [dialog, setDialog] = useState<'none' | 'watched' | 'delete' | 'collections'>('none')
     // Храним id записи, для которой открыт плеер, чтобы при переходе на другой фильм он сам закрылся.
     const [trailerFor, setTrailerFor] = useState('')
-    const location = useLocation()
-    // С главной «Смотреть» открывает страницу сразу с кинозалом.
-    const [cinemaFor, setCinemaFor] = useState((location.state as { cinema?: string } | null)?.cinema ?? '')
     const [pending, setPending] = useState(false)
     const item = items.find((media) => media.id === id)
 
@@ -53,7 +49,6 @@ export function MediaDetailsPage() {
         media.genreName,
         ...media.extraGenres.map((gid) => genreMap.get(gid) ?? gid),
     ]
-    const cinemaOpen = cinemaFor === media.id
     const trailerOpen = trailerFor === media.id
 
     async function run(action: () => Promise<unknown>, done?: () => void) {
@@ -153,10 +148,7 @@ export function MediaDetailsPage() {
                             </div>
                         )}
                         <div className="actions">
-                            <button type="button" className="button button-hot" aria-pressed={cinemaOpen}
-                                onClick={() => { setTrailerFor(''); setCinemaFor(cinemaOpen ? '' : media.id) }}>
-                                <Icon name="play" size={18} /> {cinemaOpen ? 'Закрыть кинозал' : 'Кинозал'}
-                            </button>
+                            <WatchLink item={media} className="button-hot" canAdd />
                             <KinopoiskLink item={media} className="button-glass" />
                             {media.status === 'planned' && (
                                 <>
@@ -194,7 +186,7 @@ export function MediaDetailsPage() {
                                 </>
                             )}
                             <button type="button" className="button button-glass" aria-pressed={trailerOpen}
-                                onClick={() => { setCinemaFor(''); setTrailerFor(trailerOpen ? '' : media.id) }}>
+                                onClick={() => setTrailerFor(trailerOpen ? '' : media.id)}>
                                 <Icon name="film" /> {trailerOpen ? 'Закрыть трейлер' : 'Трейлер'}
                             </button>
                             <FavoriteButton item={media} />
@@ -202,10 +194,6 @@ export function MediaDetailsPage() {
                     </div>
                 </div>
             </section>
-
-            {cinemaOpen && (
-                <Cinema key={`cinema-${media.id}`} item={media} onClose={() => setCinemaFor('')} />
-            )}
 
             {trailerOpen && (
                 <TrailerPlayer key={`trailer-${media.id}`} item={media} onClose={() => setTrailerFor('')} />

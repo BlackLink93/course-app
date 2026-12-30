@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { kinopoiskUrl } from '../lib/kinopoisk'
 import { startWatchSession } from '../lib/watchSession'
-import { getWatchSource } from '../lib/watchSource'
+import { isSafeUrl } from '../lib/watchUrl'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 import { Icon } from './Icon'
@@ -35,23 +35,22 @@ export function KinopoiskLink({ item, className }: LinkProps) {
     )
 }
 
-// Одна кнопка «Смотреть»: своя ссылка открывается в кинозале или на своём сайте,
-// а без неё — страница Кинопоиска.
-export function WatchLink({ item, className }: LinkProps) {
+// «Смотреть» открывает вставленную ссылку в новой вкладке. Если ссылки нет,
+// на странице фильма предлагаем её добавить, а в карточках ведём на Кинопоиск.
+export function WatchLink({ item, className, canAdd = false }: LinkProps & { canAdd?: boolean }) {
     const handleClick = useStartWatching(item)
-    const source = getWatchSource(item.watchUrl)
-    if (!source) return <KinopoiskLink item={item} className={className} />
-    if (source.type === 'site') {
+    if (isSafeUrl(item.watchUrl)) {
         return (
-            <a href={source.src} target="_blank" rel="noopener noreferrer"
+            <a href={item.watchUrl} target="_blank" rel="noopener noreferrer"
                 className={`button ${className}`} onClick={handleClick}>
-                Смотреть ↗
+                <Icon name="play" size={18} /> Смотреть
             </a>
         )
     }
+    if (!canAdd) return <KinopoiskLink item={item} className={className} />
     return (
-        <Link to={`/media/${item.id}`} state={{ cinema: item.id }} className={`button ${className}`}>
-            <Icon name="play" size={18} /> Смотреть
+        <Link to={`/media/${item.id}/edit#media-watchUrl`} className={`button ${className}`}>
+            <Icon name="plus" size={18} /> Ссылка для просмотра
         </Link>
     )
 }
