@@ -317,19 +317,22 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 </label>
                 {suggestions.length > 0 && (
                     <div className="suggestions" role="group" aria-label="Подсказки из кинобазы">
-                        {suggestions.map((choice) => (
-                            <button key={`${choice.kind}${choice.id}`} type="button"
-                                onClick={() => void chooseSuggestion(choice)}>
-                                {choice.poster
-                                    ? <img src={tmdbImage(choice.poster, 'w92')} alt="" loading="lazy" />
-                                    : <span className="no-poster"><Icon name="film" /></span>}
-                                <span>
-                                    <b>{choice.title}</b>
-                                    {[kindLabels[choice.kind], choice.year,
-                                        choice.tmdbRating ? `★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
-                                </span>
-                            </button>
-                        ))}
+                        <p className="hint">Найдено: {suggestions.length}</p>
+                        <div className="suggestions-list">
+                            {suggestions.map((choice) => (
+                                <button key={`${choice.kind}${choice.id}`} type="button"
+                                    onClick={() => void chooseSuggestion(choice)}>
+                                    {choice.poster
+                                        ? <img src={tmdbImage(choice.poster, 'w92')} alt="" loading="lazy" />
+                                        : <span className="no-poster"><Icon name="film" /></span>}
+                                    <span>
+                                        <b>{choice.title}</b>
+                                        {[kindLabels[choice.kind], choice.year,
+                                            choice.tmdbRating ? `★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
                         <button type="button" className="link" onClick={() => setSearch('')}>Закрыть подсказки</button>
                     </div>
                 )}

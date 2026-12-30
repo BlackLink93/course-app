@@ -105,7 +105,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
                                             <div className="palette-item-static">
                                                 <span className="palette-thumb">
                                                     {choice.poster
-                                                        ? <img src={tmdbImage(choice.poster, 'w92')} alt="" />
+                                                        ? <img src={tmdbImage(choice.poster, 'w92')} alt="" loading="lazy" />
                                                         : <span className="no-poster"><Icon name="film" size={16} /></span>}
                                                 </span>
                                                 <span className="palette-info">

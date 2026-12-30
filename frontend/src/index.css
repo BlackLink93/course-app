@@ -404,6 +404,8 @@ textarea { resize: vertical; }
 .form-poster { position: sticky; top: 92px; display: grid; gap: 10px; }
 .form-fields { display: grid; max-width: 680px; gap: 20px; }
 .suggestions { display: grid; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.suggestions-list { display: grid; max-height: 420px; overflow-y: auto; }
+.suggestions .hint { padding: 4px 6px; }
 .suggestions button:not(.link) { display: grid; align-items: center; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 14px; text-align: left; }
 .suggestions button:not(.link):hover { background: var(--soft); }
 .suggestions b { display: block; color: var(--text); font-size: 16px; }

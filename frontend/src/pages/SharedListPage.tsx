@@ -184,24 +184,26 @@ function SharedListView({ id }: { id: string }) {
             </div>
             {text.length >= 2 && (
                 <div className="suggestions list-suggestions">
-                    {suggestions.map((choice) => {
-                        const exists = inList(choice)
-                        return (
-                            <button key={`${choice.kind}-${choice.id}`} type="button" disabled={pending || exists}
-                                onClick={() => add({
-                                    title: choice.title, kind: choice.kind, year: choice.year,
-                                    tmdbId: choice.id, tmdbPoster: choice.poster,
-                                })}>
-                                {choice.poster
-                                    ? <img src={tmdbImage(choice.poster, 'w92')} alt="" />
-                                    : <span className="no-poster"><Icon name="film" /></span>}
-                                <span>
-                                    <b>{choice.title}</b>
-                                    {[kindLabels[choice.kind], choice.year, exists && 'уже в списке'].filter(Boolean).join(' · ')}
-                                </span>
-                            </button>
-                        )
-                    })}
+                    <div className="suggestions-list">
+                        {suggestions.map((choice) => {
+                            const exists = inList(choice)
+                            return (
+                                <button key={`${choice.kind}-${choice.id}`} type="button" disabled={pending || exists}
+                                    onClick={() => add({
+                                        title: choice.title, kind: choice.kind, year: choice.year,
+                                        tmdbId: choice.id, tmdbPoster: choice.poster,
+                                    })}>
+                                    {choice.poster
+                                        ? <img src={tmdbImage(choice.poster, 'w92')} alt="" loading="lazy" />
+                                        : <span className="no-poster"><Icon name="film" /></span>}
+                                    <span>
+                                        <b>{choice.title}</b>
+                                        {[kindLabels[choice.kind], choice.year, exists && 'уже в списке'].filter(Boolean).join(' · ')}
+                                    </span>
+                                </button>
+                            )
+                        })}
+                    </div>
                     <p className="hint">
                         {searching ? 'Ищем в кинобазе… ' : suggestions.length === 0 ? 'В кинобазе не нашлось. ' : 'Нет нужного? '}
                         Добавить «{text}» как{' '}

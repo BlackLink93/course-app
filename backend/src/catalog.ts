@@ -117,14 +117,24 @@ function toItem(item: TmdbItem, kind: Kind): CatalogItem {
     }
 }
 
+// TMDB отдаёт по 20 вариантов на страницу. Берём до пяти страниц — это до 100 вариантов.
+const maxSearchPages = 5
+
 export async function searchCatalog(query: string): Promise<CatalogItem[]> {
     return cached(`search:${query.toLowerCase()}`, searchTtlMs, async () => {
-        const { results } = await request<{ results: TmdbItem[] }>('/search/multi', { query })
-        return results
+        type Page = { results: TmdbItem[]; total_pages?: number }
+        const load = (page: number) => request<Page>('/search/multi', { query, page: String(page) })
+        const first = await load(1)
+        const pages = Math.min(first.total_pages ?? 1, maxSearchPages)
+        const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>
+            // Если одна из следующих страниц не пришла, показываем остальные.
+            load(index + 2).catch(() => ({ results: [] }))))
+        const found = [first, ...rest].flatMap((page) => page.results)
             .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
             .map((item) => toItem(item, item.media_type === 'movie' ? 'movie' : 'series'))
             .filter((item) => item.title !== '')
-            .slice(0, 6)
+        // Один фильм может попасть на две страницы.
+        return [...new Map(found.map((item) => [`${item.kind}${item.id}`, item])).values()]
     })
 }
 

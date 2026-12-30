@@ -33,6 +33,23 @@ test('длинное описание обрезается по предложе
     assert.ok(shorten('слово '.repeat(200)).length <= 500)
 })
 
+test('поиск собирает все страницы без повторов и не больше пяти', async (t) => {
+    clearCache()
+    const pages: number[] = []
+    t.mock.method(globalThis, 'fetch', async (input: string) => {
+        const page = Number(new URL(input).searchParams.get('page'))
+        pages.push(page)
+        if (page === 3) return Response.json({}, { status: 500 })
+        return Response.json({ total_pages: 9, results: [
+            { id: 1, media_type: 'movie', title: 'Люди Икс', release_date: '2000-07-13' },
+            { id: page * 10, media_type: 'movie', title: `Люди Икс ${page}` },
+        ] })
+    })
+    const found = await searchCatalog('люди икс')
+    assert.deepEqual(pages, [1, 2, 3, 4, 5])
+    assert.deepEqual(found.map((entry) => entry.id), [1, 10, 20, 40, 50])
+})
+
 test('ответы кинобазы, кэш, прямой tmdb_id, титры и рекомендации', async (t) => {
     clearCache()
     const calls: { url: URL; auth: string }[] = []
