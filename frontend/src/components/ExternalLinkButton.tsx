@@ -14,8 +14,8 @@ const ExternalLinkButton: React.FC<ExternalLinkButtonProps> = ({
     const cleanId = sourceId.trim()
     if (!cleanId) return null
 
-    // Формирование ссылки: https://kinopoisk.ru/film/ID_ФИЛЬМА
-    const href = `https://${targetSite}.ru/film/${encodeURIComponent(cleanId)}`
+    // Формирование ссылки: https://kinokino.win/film/ID_ФИЛЬМА
+    const href = `https://${targetSite}.win]/film/${encodeURIComponent(cleanId)}`
 
     return (
         <a
