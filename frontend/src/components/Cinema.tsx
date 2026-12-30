@@ -263,7 +263,7 @@ export function Cinema({ item, onClose }: { item: MediaItem; onClose: () => void
                         <div className="trailer-message">
                             <p>
                                 <b>{source.type === 'site' && source.host}</b> не показывает фильмы на других сайтах.
-                                Откройте его в новой вкладке, а когда вернётесь, отметите, где остановились.
+                                Откройте его в новой вкладке, а когда вернётесь, отметьте, где остановились.
                             </p>
                             <div className="actions">
                                 <a href={source.src} target="_blank" rel="noopener noreferrer"

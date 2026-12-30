@@ -171,7 +171,7 @@ describe('watch source', () => {
         expect(src('https://vk.com/video?z=video-1_22%2Fpl')).toContain('video_ext.php?oid=-1&id=22')
         expect(src('https://m.ok.ru/video/123456')).toContain('https://ok.ru/videoembed/123456')
         expect(src('https://vimeo.com/76979871/abc123')).toContain('player.vimeo.com/video/76979871?h=abc123')
-        expect(src('https://dai.ly/x8abc')).toContain('/embed/video/x8abc')
+        expect(src('https://dai.ly/x8abc')).toContain('player.html?video=x8abc')
     })
 
     it('plays direct files and only links to other sites', () => {

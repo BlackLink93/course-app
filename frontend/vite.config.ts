@@ -25,7 +25,7 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
                 `connect-src 'self' ${supabase} ${api}`,
                 [
                     'frame-src https://www.youtube-nocookie.com https://rutube.ru https://vkvideo.ru',
-                    'https://ok.ru https://player.vimeo.com https://www.dailymotion.com',
+                    'https://ok.ru https://player.vimeo.com https://geo.dailymotion.com',
                 ].join(' '),
                 "manifest-src 'self'",
                 "base-uri 'none'",

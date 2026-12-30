@@ -66,7 +66,7 @@ export function getWatchSource(link: string | null, minute: number | null = null
     }
     if (host === 'dailymotion.com' || host === 'dai.ly') {
         const id = path.match(host === 'dai.ly' ? /^\/([a-z0-9]+)/i : /^\/(?:embed\/)?video\/([a-z0-9]+)/i)?.[1]
-        if (id) return frame('Dailymotion', `https://www.dailymotion.com/embed/video/${id}?autoplay=1`)
+        if (id) return frame('Dailymotion', `https://geo.dailymotion.com/player.html?video=${id}`)
     }
     if (/\.(mp4|m4v|webm|ogv|mov|m3u8)$/i.test(path)) return { type: 'file', src: link }
     return { type: 'site', host, src: link }
