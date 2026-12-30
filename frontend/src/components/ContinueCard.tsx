@@ -60,7 +60,7 @@ function PositionDialog({ item, onClose }: { item: MediaItem; onClose: () => voi
 }
 
 // Кнопки «где остановился»: для сериала — следующая серия/сезон, для фильма — минуты и «Досмотрел».
-export function ProgressActions({ item }: { item: MediaItem }) {
+export function ProgressActions({ item, withLink = false }: { item: MediaItem; withLink?: boolean }) {
     const { isDemo, update, notify } = useStore()
     const [pending, setPending] = useState(false)
     const [finishing, setFinishing] = useState(false)
@@ -113,7 +113,7 @@ export function ProgressActions({ item }: { item: MediaItem }) {
 
     return (
         <div className="progress-actions">
-            <WatchLink item={item} className="button-small button-hot" compact />
+            {withLink && <WatchLink item={item} className="button-small button-hot" />}
             {item.kind === 'series' && !seasonDone && (
                 <button type="button" className="button button-small" disabled={pending}
                     onClick={() => void save({ season: item.season ?? 1, episode: episode + 1 }, 'Серия отмечена')}>
@@ -161,7 +161,7 @@ export function ContinueCard({ item }: { item: MediaItem }) {
                 <h3>{item.title}</h3>
             </Link>
             <p className="meta">{progress.text}</p>
-            <ProgressActions item={item} />
+            <ProgressActions item={item} withLink />
         </article>
     )
 }

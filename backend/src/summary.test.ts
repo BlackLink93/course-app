@@ -79,7 +79,7 @@ test('запись из одних обязательных полей прох�
         ...correct, title: 'Дюна', originalTitle: '', extraGenres: [],
         note: '', watchedOn: null, runtime: null,
         position: null, season: null, episode: null, seasonEpisodes: null,
-        watchUrl: null, streamUrl: null, sourceId: null, tmdbPoster: null, tmdbId: null, tmdbRating: null,
+        watchUrl: null, sourceId: null, episodes: {}, tmdbPoster: null, tmdbId: null, tmdbRating: null,
         director: '', cast: '', rewatchCount: 0,
     })
     assert.equal(parseCreateMedia({ ...correct, rating: null }).rating, null)
@@ -96,14 +96,8 @@ test('неверная запись и связанные поля — ошиб�
     assert.throws(() => parseCreateMedia({ ...correct, watchedOn: '2026-02-30' }), is400)
     assert.throws(() => parseCreateMedia({ ...correct, watchUrl: 'javascript:alert(1)' }), is400)
     assert.throws(() => parseCreateMedia({ ...correct, watchUrl: 'http://site.example' }), is400)
-    assert.throws(() => parseCreateMedia({ ...correct, streamUrl: 'http://site.example/video.m3u8' }), is400)
-    assert.throws(() => parseCreateMedia({ ...correct, streamUrl: 'javascript:alert(1)' }), is400)
-    assert.equal(
-        parseCreateMedia({ ...correct, streamUrl: 'https://cdn.example/video/master.m3u8' }).streamUrl,
-        'https://cdn.example/video/master.m3u8',
-    )
     assert.throws(() => parseCreateMedia({ ...correct, sourceId: '435/../../evil' }), is400)
-    assert.throws(() => parseCreateMedia({ ...correct, sourceId: 'a'.repeat(65) }), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, sourceId: 'abc' }), is400)
     assert.equal(parseCreateMedia({ ...correct, sourceId: ' 435 ' }).sourceId, '435')
     assert.equal(parseCreateMedia({ ...correct, sourceId: '   ' }).sourceId, null)
     assert.throws(() => parseCreateMedia({ ...correct, tmdbPoster: '//evil.example/a.jpg' }), is400)
@@ -118,6 +112,24 @@ test('неверная запись и связанные поля — ошиб�
     )
     assert.equal(parseCreateMedia({ ...correct, tmdbPoster: '/aB1_c-2.jpg' }).tmdbPoster, '/aB1_c-2.jpg')
     assert.equal(parseCreateMedia({ ...correct, watchUrl: 'https://site.example/1' }).watchUrl, 'https://site.example/1')
+})
+
+test('галочки серий: порядок, повторы и негодные данные', () => {
+    assert.deepEqual(parseCreateMedia({ ...correct, episodes: { 2: [3, 1, 3], 4: [] } }).episodes, { 2: [1, 3] })
+    for (const episodes of [[], 'x', { 0: [1] }, { 101: [1] }, { a: [1] }, { 1: [0] }, { 1: [1.5] }, { 1: 5 }]) {
+        assert.throws(() => parseCreateMedia({ ...correct, episodes }), is400)
+    }
+    const all = calculateMediaSummary([
+        media({ kind: 'series', status: 'watching', episode: 2, runtime_min: 10, episodes: { 1: [1, 2, 3], 2: [1, 2] } }),
+    ])
+    assert.equal(all.seriesEpisodes, 5)
+    assert.equal(all.seriesMinutes, 50)
+})
+
+test('старая копия с отдельной ссылкой на видео загружается', () => {
+    const [item] = parseImport({ items: [{ ...correct, watchUrl: null, streamUrl: 'https://cdn.example/a.mp4' }] })
+    assert.equal(item.watchUrl, 'https://cdn.example/a.mp4')
+    assert.throws(() => parseImport({ items: [{ ...correct, streamUrl: 'javascript:alert(1)' }] }), is400)
 })
 
 test('чужой owner_id не принимается', () => {

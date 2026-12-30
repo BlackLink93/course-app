@@ -14,6 +14,7 @@ export function daysBetween(from: string, to: string): number {
 
 // Человек ещё не видел эту серию?
 function isAhead(item: MediaItem, episode: EpisodeDate): boolean {
+    if (item.episodes[episode.season]?.includes(episode.episode)) return false
     if (item.season !== null) {
         return episode.season > item.season ||
             (episode.season === item.season && episode.episode > (item.episode ?? 0))

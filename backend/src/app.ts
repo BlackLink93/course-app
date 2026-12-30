@@ -4,14 +4,14 @@ import cors from 'cors'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { requireUser } from './auth.js'
-import { findMatch, getCatalogDetails, searchCatalog } from './catalog.js'
+import { findMatch, getCatalogDetails, getSeasonEpisodes, searchCatalog } from './catalog.js'
+import { findKinopoiskId } from './kinopoisk.js'
 import { frontendOrigin, tmdbToken } from './config.js'
 import {
     createUserClient, enrichMediaEntries, fillPosters, importMedia, insertMedia,
-    loadMediaForSummary, loadRecommendations, loadReleases, loadTrailer, loadWatchProviders,
+    loadKinopoiskId, loadMediaForSummary, loadRecommendations, loadReleases, loadTrailer, loadWatchProviders,
 } from './database.js'
 import { calculateMediaSummary } from './summary.js'
-import { movieStreamRouter } from './routes/movieStream.js'
 import {
     HttpError, isUuid, parseCreateMedia, parseEnrichIds, parseImport,
     parsePosterIds, parseSearch, parseSummaryKind, parseSummaryYear,
@@ -59,9 +59,6 @@ app.get('/api/health', (_request, response) => {
     response.status(200).json({ status: 'ok' })
 })
 
-// Потоковое воспроизведение видео (/api/v1/stream-video?movie_id=...).
-app.use('/api/v1', requireUser, userLimit, movieStreamRouter)
-
 // Сводка по базе: сервер сам читает записи пользователя.
 app.get('/api/summary', requireUser, userLimit, async (request, response) => {
     const kind = parseSummaryKind(request.query.kind)
@@ -83,6 +80,10 @@ app.post('/api/media', requireUser, userLimit, smallJson, async (request, respon
             input.tmdbPoster ??= match.poster
             input.tmdbId ??= match.id
         }
+    }
+    // Номер на Кинопоиске нужен для точной ссылки. Не нашёлся — запись сохраняем без него.
+    if (!input.sourceId && input.tmdbId) {
+        input.sourceId = await findKinopoiskId(input.kind, input.tmdbId).catch(() => null)
     }
     const { token, userId } = response.locals.auth
     const supabase = createUserClient(token)
@@ -113,6 +114,15 @@ app.get('/api/catalog/:kind/:id', requireUser, userLimit, async (request, respon
         throw new HttpError(404, 'NOT_FOUND', 'Маршрут не найден')
     }
     response.status(200).json({ data: await getCatalogDetails(kind, Number(id)) })
+})
+
+// Серии одного сезона: номера, названия и даты выхода.
+app.get('/api/catalog/series/:id/seasons/:season', requireUser, userLimit, async (request, response) => {
+    const { id, season } = request.params
+    if (!/^\d{1,9}$/.test(String(id)) || !/^[1-9]\d{0,2}$/.test(String(season))) {
+        throw new HttpError(404, 'NOT_FOUND', 'Маршрут не найден')
+    }
+    response.status(200).json({ data: await getSeasonEpisodes(Number(id), Number(season)) })
 })
 
 // Постеры для уже добавленных записей.
@@ -153,6 +163,14 @@ app.get('/api/media/:id/providers', requireUser, userLimit, async (request, resp
     if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
     const { token } = response.locals.auth
     response.status(200).json({ data: await loadWatchProviders(createUserClient(token), id) })
+})
+
+// Номер фильма на Кинопоиске для старых записей. Не нашёлся — null.
+app.get('/api/media/:id/kinopoisk', requireUser, userLimit, async (request, response) => {
+    const { id } = request.params
+    if (!isUuid(id)) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    const { token } = response.locals.auth
+    response.status(200).json({ data: await loadKinopoiskId(createUserClient(token), id) })
 })
 
 // Последние и ближайшие серии сериалов пользователя.

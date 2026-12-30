@@ -3,7 +3,9 @@ import type { ClipboardEvent, DragEvent, FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useCatalogSearch } from '../hooks/useCatalogSearch'
 import { useSlow } from '../hooks/useSlow'
+import { extractKinopoiskId } from '../lib/kinopoisk'
 import { errorText, kindLabels, maxYear, minYear, statusLabels, today } from '../lib/text'
+import { getWatchSource, normalizeUrl, playableServices } from '../lib/watchSource'
 import { getCatalogDetails, tmdbImage } from '../services/catalog'
 import type { CatalogItem } from '../services/catalog'
 import { preparePoster } from '../services/posters'
@@ -14,7 +16,7 @@ import { Poster } from './Poster'
 import { RatingPicker } from './RatingPicker'
 
 type NumberField = 'year' | 'runtime' | 'position' | 'season' | 'episode' | 'seasonEpisodes' | 'rewatchCount'
-type Field = NumberField | 'title' | 'genre' | 'watchUrl' | 'streamUrl' | 'sourceId'
+type Field = NumberField | 'title' | 'genre' | 'watchUrl'
 
 const limits: Record<NumberField, [number, number]> = {
     year: [minYear, maxYear],
@@ -24,28 +26,6 @@ const limits: Record<NumberField, [number, number]> = {
     episode: [0, 2000],
     seasonEpisodes: [1, 2000],
     rewatchCount: [0, 999],
-}
-
-// Пусто — null, негодная ссылка — undefined. http:// заменяем на https://.
-function normalizeUrl(text: string, maxLength = 1000): string | null | undefined {
-    const value = text.trim().replace(/^http:\/\//i, 'https://').replace(/^https:\/\//i, 'https://')
-    if (value === '') return null
-    const valid = value.length <= maxLength && /^https:\/\/[^\s/]+\.\S+$/.test(value) && URL.canParse(value)
-    return valid ? value : undefined
-}
-
-// Извлекает ID фильма из ссылки Кинопоиска (https://www.kinopoisk.ru/film/435/).
-function extractKinopoiskId(text: string): string | null {
-    const match = text.trim().match(/kinopoisk\.ru\/(?:film|series)\/([A-Za-z0-9_-]{1,64})/i)
-    return match ? match[1] : null
-}
-
-// Пусто — null, негодный ID — undefined. Если вставили ссылку Кинопоиска — извлекаем ID.
-function normalizeSourceId(text: string): string | null | undefined {
-    const trimmed = text.trim()
-    if (trimmed === '') return null
-    const extracted = extractKinopoiskId(trimmed) ?? trimmed
-    return extracted.length <= 64 && /^[A-Za-z0-9_-]+$/.test(extracted) ? extracted : undefined
 }
 
 // Постер в форме: undefined — не трогали, null — убрать, Blob — новый файл.
@@ -118,12 +98,10 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
         errors.episode = `Не больше числа серий в сезоне (${numbers.seasonEpisodes})`
     }
 
-    const watchUrl = normalizeUrl(draft.watchUrl ?? '', 1000)
+    const watchUrl = normalizeUrl(draft.watchUrl ?? '')
     if (watchUrl === undefined) errors.watchUrl = 'Скопируйте адрес страницы целиком, он начинается с https://'
-    const streamUrl = normalizeUrl(draft.streamUrl ?? '', 2000)
-    if (streamUrl === undefined) errors.streamUrl = 'Укажите прямую HTTPS-ссылку на поток (.m3u8 / .mp4)'
-    const sourceId = normalizeSourceId(draft.sourceId ?? '')
-    if (sourceId === undefined) errors.sourceId = 'Укажите ID фильма (цифры или латиница, до 64 символов)'
+    const pastedId = extractKinopoiskId(draft.watchUrl ?? '')
+    const source = getWatchSource(watchUrl ?? null)
     const shown = submitted ? errors : {}
 
     const title = draft.title.trim().toLowerCase()
@@ -150,6 +128,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 description: current.description.trim() || found.description,
                 tmdbPoster: found.poster ?? current.tmdbPoster,
                 tmdbId: found.id,
+                sourceId: found.kinopoiskId,
                 tmdbRating: found.tmdbRating ?? current.tmdbRating,
                 director: current.director.trim() || found.director,
                 cast: current.cast.trim() || found.cast,
@@ -226,9 +205,9 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 director: draft.director.trim(),
                 cast: draft.cast.trim(),
                 extraGenres: draft.extraGenres.filter((id) => id !== draft.genre).slice(0, 5),
-                watchUrl: watchUrl ?? null,
-                streamUrl: streamUrl ?? null,
-                sourceId: sourceId ?? null,
+                // Ссылка на Кинопоиск — это номер фильма, а не место просмотра.
+                watchUrl: pastedId ? null : watchUrl ?? null,
+                sourceId: pastedId ?? draft.sourceId,
                 year: Number(numbers.year),
                 rating: watched || draft.status === 'dropped' ? draft.rating : null,
                 watchedOn: watched ? draft.watchedOn || null : null,
@@ -461,40 +440,23 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 </details>
 
                 <label className="field">
-                    Где смотреть
+                    Ссылка на фильм
                     <input id="media-watchUrl" type="url" inputMode="url" value={draft.watchUrl ?? ''}
-                        placeholder="Вставьте ссылку на фильм или сериал"
+                        placeholder="https://"
                         aria-invalid={shown.watchUrl ? true : undefined}
-                        onChange={(event) => {
-                            const nextWatchUrl = event.target.value
-                            const autoId = !draft.sourceId ? extractKinopoiskId(nextWatchUrl) : null
-                            setDraft({
-                                ...draft,
-                                watchUrl: nextWatchUrl,
-                                ...(autoId ? { sourceId: autoId } : {}),
-                            })
-                        }} />
+                        onChange={(event) => setDraft({ ...draft, watchUrl: event.target.value })} />
                     {shown.watchUrl && <span className="field-error">{shown.watchUrl}</span>}
-                </label>
-
-                <label className="field">
-                    ID фильма на Кинопоиске
-                    <input id="media-sourceId" value={draft.sourceId ?? ''} maxLength={120}
-                        placeholder="Например: 258687 (или вставьте ссылку kinopoisk.ru/film/...)"
-                        aria-invalid={shown.sourceId ? true : undefined}
-                        onChange={(event) => setDraft({ ...draft, sourceId: event.target.value })} />
-                    {shown.sourceId && <span className="field-error">{shown.sourceId}</span>}
-                    <span className="hint">Показывает кнопку прямой ссылки на kinopoisk.ru на карточке и странице фильма.</span>
-                </label>
-
-                <label className="field">
-                    Ссылка на видеопоток (HLS .m3u8 / MP4)
-                    <input id="media-streamUrl" type="url" inputMode="url" value={draft.streamUrl ?? ''}
-                        placeholder="https://example.com/stream/master.m3u8"
-                        aria-invalid={shown.streamUrl ? true : undefined}
-                        onChange={(event) => setDraft({ ...draft, streamUrl: event.target.value })} />
-                    {shown.streamUrl && <span className="field-error">{shown.streamUrl}</span>}
-                    <span className="hint">Если указать прямую ссылку на поток, фильм откроется в плеере Video.js прямо в «Кинозале».</span>
+                    <span className="hint">
+                        {pastedId
+                            ? 'Это страница Кинопоиска: на неё поведёт кнопка «Кинопоиск».'
+                            : source?.type === 'frame'
+                                ? `Откроется прямо в «Кинозале», плеер ${source.service}.`
+                                : source?.type === 'file'
+                                    ? 'Видеофайл откроется прямо в «Кинозале».'
+                                    : source
+                                        ? `${source.host} не показывает фильмы на других сайтах, поэтому откроется в новой вкладке.`
+                                        : `В «Кинозале» открываются ${playableServices}, а также прямые ссылки на видео. Кнопка Кинопоиска появится сама.`}
+                    </span>
                 </label>
 
                 <label className="field">

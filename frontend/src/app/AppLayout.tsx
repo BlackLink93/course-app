@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
+import { AlertsKeeper } from '../components/AlertsKeeper'
 import { CommandPalette } from '../components/CommandPalette'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
@@ -121,6 +122,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </footer>
             {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
             <ReturnWatchDialog />
+            <AlertsKeeper />
         </div>
     )
 }

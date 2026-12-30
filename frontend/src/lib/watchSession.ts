@@ -10,12 +10,6 @@ export type WatchSession = {
     initialPosition: number
 }
 
-// Официальный поиск фильма или сериала на Кинопоиске по названию и году.
-export function kinopoiskSearchUrl(title: string, year: number): string {
-    const query = `${title.trim()} ${year}`.trim()
-    return `https://www.kinopoisk.ru/index.php?${new URLSearchParams({ kp_query: query })}`
-}
-
 export function startWatchSession(item: Pick<MediaItem, 'id' | 'title' | 'position'>): void {
     const session: WatchSession = {
         mediaId: item.id,

@@ -22,7 +22,10 @@ export type CatalogDetails = CatalogItem & {
     director: string
     cast: string
     seasons: Record<string, number>
+    kinopoiskId: string | null
 }
+
+export type SeasonEpisode = { episode: number; name: string; date: string | null }
 
 export type WatchProvider = {
     id: number
@@ -43,6 +46,15 @@ export function searchCatalog(query: string): Promise<CatalogItem[]> {
 
 export function getCatalogDetails(kind: MediaKind, id: number): Promise<CatalogDetails> {
     return apiFetch(`/api/catalog/${kind}/${id}`)
+}
+
+export function getSeasonEpisodes(tmdbId: number, season: number): Promise<SeasonEpisode[]> {
+    return apiFetch(`/api/catalog/series/${tmdbId}/seasons/${season}`)
+}
+
+// Номер на Кинопоиске для записи, у которой его ещё нет. null — не нашёлся.
+export function getKinopoiskId(id: string): Promise<string | null> {
+    return apiFetch(`/api/media/${id}/kinopoisk`)
 }
 
 // Сколько записей сервер обрабатывает за один запрос.

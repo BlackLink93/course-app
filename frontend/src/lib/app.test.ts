@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { buildBackup, missingMediaIds, parseCollections } from './backup'
 import { decodeCsv, parseExternalCsv } from './csvImport'
 import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
+import { episodesPatch, getWatched, withEpisodes } from './episodes'
+import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
 import { formatMinutes, getProgress, plural } from './text'
-import { elapsedMinutes, estimateWatchedMinute, kinopoiskSearchUrl } from './watchSession'
+import { elapsedMinutes, estimateWatchedMinute } from './watchSession'
+import { getWatchSource, normalizeUrl } from './watchSource'
 
 describe('text helpers', () => {
     it('declines Russian plurals properly', () => {
@@ -92,13 +95,6 @@ describe('calculateLocalStats', () => {
 })
 
 describe('watchSession', () => {
-    it('builds an official Kinopoisk search URL', () => {
-        const url = kinopoiskSearchUrl('Интерстеллар', 2014)
-        expect(url.startsWith('https://www.kinopoisk.ru/index.php?')).toBe(true)
-        expect(decodeURIComponent(url)).toContain('Интерстеллар')
-        expect(url).toContain('2014')
-    })
-
     it('estimates watched minute clamped to runtime', () => {
         const startedAt = 1_000_000
         const session = { mediaId: 'm1', title: 'Фильм', startedAt, initialPosition: 30 }
@@ -147,5 +143,78 @@ describe('releases', () => {
         expect(releaseWhen(0, '2026-12-29')).toBe('Сегодня')
         expect(releaseWhen(5, '2027-01-03')).toBe('Выйдет 3 января')
         expect(releaseWhen(-2, '2026-12-27')).toBe('Вышла 27 декабря')
+    })
+})
+
+describe('kinopoisk', () => {
+    it('opens the exact page and falls back to search', () => {
+        const film = { kind: 'movie' as const, title: 'Дюна', year: 2021, sourceId: '409424' }
+        expect(kinopoiskUrl(film)).toBe('https://www.kinopoisk.ru/film/409424/')
+        expect(kinopoiskUrl({ ...film, kind: 'series' })).toBe('https://www.kinopoisk.ru/series/409424/')
+        expect(decodeURIComponent(kinopoiskUrl({ ...film, sourceId: null }))).toContain('kp_query=Дюна+2021')
+        expect(extractKinopoiskId('https://www.kinopoisk.ru/series/404900/?from=x')).toBe('404900')
+        expect(extractKinopoiskId('https://example.com/film/1')).toBeNull()
+    })
+})
+
+describe('watch source', () => {
+    const src = (link: string, minute: number | null = null) => {
+        const source = getWatchSource(link, minute)
+        return source && `${source.type} ${source.src}`
+    }
+
+    it('turns links of video services into their official players', () => {
+        expect(src('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5', 2)).toContain('frame https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?')
+        expect(src('https://youtu.be/dQw4w9WgXcQ', 2)).toContain('start=120')
+        const id = '0123456789abcdef0123456789abcdef'
+        expect(src(`https://rutube.ru/video/private/${id}/?p=key`)).toBe(`frame https://rutube.ru/play/embed/${id}/?p=key&autoplay=true`)
+        expect(src('https://vk.com/video?z=video-1_22%2Fpl')).toContain('video_ext.php?oid=-1&id=22')
+        expect(src('https://m.ok.ru/video/123456')).toContain('https://ok.ru/videoembed/123456')
+        expect(src('https://vimeo.com/76979871/abc123')).toContain('player.vimeo.com/video/76979871?h=abc123')
+        expect(src('https://dai.ly/x8abc')).toContain('/embed/video/x8abc')
+    })
+
+    it('plays direct files and only links to other sites', () => {
+        expect(src('https://cdn.example.com/a/film.MP4?key=1')).toBe('file https://cdn.example.com/a/film.MP4?key=1')
+        expect(src('https://www.ivi.ru/watch/1')).toBe('site https://www.ivi.ru/watch/1')
+        expect(src('https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ')).toMatch(/^site /)
+        expect(src('https://rutube.ru/channel/1')).toMatch(/^site /)
+        for (const bad of ['javascript:alert(1)', 'http://youtu.be/dQw4w9WgXcQ', 'https://user@ok.ru/video/1', 'x']) {
+            expect(src(bad)).toBeNull()
+        }
+    })
+
+    it('cleans pasted text', () => {
+        expect(normalizeUrl('  http://ok.ru/video/1 ')).toBe('https://ok.ru/video/1')
+        expect(normalizeUrl('<iframe width="1" src="//ok.ru/videoembed/1"></iframe>')).toBe('https://ok.ru/videoembed/1')
+        expect(normalizeUrl('')).toBeNull()
+        expect(normalizeUrl('javascript:alert(1)')).toBeUndefined()
+    })
+})
+
+describe('episodes', () => {
+    const base = {
+        ...createDemoItems().find((i) => i.kind === 'series' && i.status === 'watching')!,
+        season: 2, episode: 3, seasonEpisodes: 10, episodes: {},
+    }
+
+    it('reads old records without ticks', () => {
+        expect(getWatched(base)).toEqual({ 2: [1, 2, 3] })
+        expect(getWatched({ ...base, episodes: { 1: [5] } })).toEqual({ 1: [5] })
+    })
+
+    it('moves the current episode after the ticks', () => {
+        expect(episodesPatch({ ...base, status: 'planned' }, { 1: [1, 2], 3: [1, 4] }, { 3: 8 }))
+            .toEqual({ episodes: { 1: [1, 2], 3: [1, 4] }, season: 3, episode: 4, seasonEpisodes: 8, status: 'watching' })
+        expect(episodesPatch(base, {}, {})).toEqual({ episodes: {}, season: 1, episode: 0, seasonEpisodes: null })
+    })
+
+    it('moves the ticks after the current episode', () => {
+        expect(withEpisodes(base, { episode: 4 }).episodes).toEqual({ 2: [1, 2, 3, 4] })
+        expect(withEpisodes(base, { episode: 1 }).episodes).toEqual({ 2: [1] })
+        expect(withEpisodes(base, { season: 3, episode: 0 }).episodes).toEqual({ 2: [1, 2, 3] })
+        expect(withEpisodes({ ...base, episodes: { 2: [3] } }, { episode: 4 }).episodes).toEqual({ 2: [3, 4] })
+        expect(withEpisodes(base, { rating: 5 }).episodes).toBeUndefined()
+        expect(withEpisodes({ ...base, episodes: { 2: [2] } }, { episode: 3 })).toEqual({ episode: 3 })
     })
 })

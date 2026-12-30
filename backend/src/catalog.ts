@@ -1,5 +1,7 @@
 import { fetchWithTimeout } from './auth.js'
+import { cached } from './cache.js'
 import { tmdbApiUrl, tmdbToken } from './config.js'
+import { findKinopoiskId } from './kinopoisk.js'
 import { HttpError, isPosterPath } from './validation.js'
 
 // Поиск фильмов в открытой кинобазе TMDB.
@@ -29,6 +31,8 @@ export type CatalogDetails = CatalogItem & {
     cast: string
     // Сколько серий в каждом сезоне: ключ — номер сезона.
     seasons: Record<string, number>
+    // Номер на Кинопоиске. null — не нашёлся.
+    kinopoiskId: string | null
 }
 
 type TmdbItem = {
@@ -67,32 +71,9 @@ const genres: Record<number, string> = {
     10765: 'sci-fi', 10768: 'war',
 }
 
-// Лёгкий кэш ответов TMDB в памяти: ускоряет подсказки, детали, трейлеры и рекомендации.
-type CacheEntry = { value: unknown; expiresAt: number }
-const cache = new Map<string, CacheEntry>()
-const maxCacheEntries = 500
 const searchTtlMs = 15 * 60 * 1000
 const detailsTtlMs = 30 * 60 * 1000
 const releasesTtlMs = 3 * 60 * 60 * 1000
-
-export function clearCatalogCache(): void {
-    cache.clear()
-}
-
-async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
-    const now = Date.now()
-    const hit = cache.get(key)
-    if (hit && hit.expiresAt > now) {
-        return hit.value as T
-    }
-    const value = await load()
-    if (cache.size >= maxCacheEntries) {
-        const oldest = cache.keys().next().value
-        if (oldest !== undefined) cache.delete(oldest)
-    }
-    cache.set(key, { value, expiresAt: now + ttlMs })
-    return value
-}
 
 async function request<T>(path: string, params: Record<string, string> = {}): Promise<T> {
     if (!tmdbToken) {
@@ -162,6 +143,15 @@ function joinNames(names: (string | undefined)[], limit: number, maxLength: numb
 }
 
 export async function getCatalogDetails(kind: Kind, id: number): Promise<CatalogDetails> {
+    const [details, kinopoiskId] = await Promise.all([
+        loadDetails(kind, id),
+        // Без номера ссылка откроет поиск Кинопоиска, поэтому сбой не мешает.
+        findKinopoiskId(kind, id).catch(() => null),
+    ])
+    return { ...details, kinopoiskId }
+}
+
+async function loadDetails(kind: Kind, id: number): Promise<Omit<CatalogDetails, 'kinopoiskId'>> {
     return cached(`details:${kind}:${id}`, detailsTtlMs, async () => {
         const item = await request<TmdbDetails>(
             `/${kind === 'movie' ? 'movie' : 'tv'}/${id}`,
@@ -300,6 +290,25 @@ export async function getSeriesReleases(tmdbId: number): Promise<SeriesReleases>
             next_episode_to_air?: TmdbEpisode | null
         }>(`/tv/${tmdbId}`)
         return { last: toEpisode(item.last_episode_to_air), next: toEpisode(item.next_episode_to_air) }
+    })
+}
+
+export type SeasonEpisode = { episode: number; name: string; date: string | null }
+
+export async function getSeasonEpisodes(tmdbId: number, season: number): Promise<SeasonEpisode[]> {
+    return cached(`season:${tmdbId}:${season}`, releasesTtlMs, async () => {
+        const { episodes } = await request<{
+            episodes?: { episode_number?: number; name?: string; air_date?: string | null }[]
+        }>(`/tv/${tmdbId}/season/${season}`)
+        return (episodes ?? []).flatMap((item) => {
+            const { episode_number: episode, name, air_date: date } = item
+            if (typeof episode !== 'number' || !Number.isInteger(episode) || episode < 1 || episode > 2000) return []
+            return [{
+                episode,
+                name: (name ?? '').slice(0, 150),
+                date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+            }]
+        })
     })
 }
 

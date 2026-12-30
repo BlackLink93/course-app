@@ -43,8 +43,10 @@ export type CreateMediaInput = {
     episode: number | null
     seasonEpisodes: number | null
     watchUrl: string | null
-    streamUrl: string | null
+    // Номер фильма на Кинопоиске.
     sourceId: string | null
+    // Просмотренные серии: { "1": [1, 2, 3] } — первый сезон, серии 1–3.
+    episodes: Record<string, number[]>
     tmdbPoster: string | null
     tmdbId: number | null
     tmdbRating: number | null
@@ -56,7 +58,7 @@ export type CreateMediaInput = {
 const allowedFields = [
     'title', 'originalTitle', 'description', 'kind', 'status', 'year', 'rating',
     'genre', 'extraGenres', 'favorite', 'note', 'watchedOn', 'runtime', 'position',
-    'season', 'episode', 'seasonEpisodes', 'watchUrl', 'streamUrl', 'sourceId', 'tmdbPoster',
+    'season', 'episode', 'seasonEpisodes', 'watchUrl', 'sourceId', 'episodes', 'tmdbPoster',
     'tmdbId', 'tmdbRating', 'director', 'cast', 'rewatchCount',
 ]
 
@@ -79,16 +81,24 @@ function isWatchUrl(value: unknown): value is string {
         /^https:\/\/\S+$/.test(value) && URL.canParse(value)
 }
 
-// Ссылка на видеопоток (HLS .m3u8 / MP4): только https, без пробелов, до 2000 символов.
-function isStreamUrl(value: unknown): value is string {
-    return typeof value === 'string' && value.length <= 2000 &&
-        /^https:\/\/\S+$/.test(value) && URL.canParse(value)
+// Номер фильма на Кинопоиске: только цифры.
+function isSourceId(value: unknown): value is string {
+    return typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value)
 }
 
-// Внешний ID фильма (например, ID на Кинопоиске): до 64 латинских букв, цифр, дефисов или _.
-function isSourceId(value: unknown): value is string {
-    return typeof value === 'string' && value.length >= 1 && value.length <= 64 &&
-        /^[A-Za-z0-9_-]+$/.test(value)
+const maxEpisodesLength = 40_000
+
+// Просмотренные серии. Возвращает порядок по возрастанию без повторов, а для негодных данных — null.
+export function parseEpisodes(value: unknown): Record<string, number[]> | null {
+    if (value === undefined || value === null) return {}
+    if (typeof value !== 'object' || Array.isArray(value)) return null
+    const result: Record<string, number[]> = {}
+    for (const [season, list] of Object.entries(value)) {
+        if (!/^[1-9]\d{0,2}$/.test(season) || Number(season) > 100 || !Array.isArray(list) ||
+            !list.every((episode) => isWholeNumber(episode, 1, 2000))) return null
+        if (list.length > 0) result[season] = [...new Set<number>(list)].sort((a, b) => a - b)
+    }
+    return JSON.stringify(result).length <= maxEpisodesLength ? result : null
 }
 
 // Проверяет тело запроса и возвращает только разрешённые поля.
@@ -150,12 +160,12 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     const watchUrl = body.watchUrl ?? null
     if (watchUrl !== null && !isWatchUrl(watchUrl)) fields.watchUrl = 'Ссылка должна начинаться с https://'
 
-    const streamUrl = body.streamUrl ?? null
-    if (streamUrl !== null && !isStreamUrl(streamUrl)) fields.streamUrl = 'Ссылка на поток должна начинаться с https://'
-
     const rawSourceId = typeof body.sourceId === 'string' ? body.sourceId.trim() : body.sourceId
     const sourceId = rawSourceId === undefined || rawSourceId === null || rawSourceId === '' ? null : rawSourceId
-    if (sourceId !== null && !isSourceId(sourceId)) fields.sourceId = 'Допустимы только цифры, латинские буквы, - и _ (до 64 символов)'
+    if (sourceId !== null && !isSourceId(sourceId)) fields.sourceId = 'Номер на Кинопоиске состоит из цифр'
+
+    const episodes = parseEpisodes(body.episodes)
+    if (episodes === null) fields.episodes = 'Неверный список серий'
 
     const tmdbPoster = body.tmdbPoster ?? null
     if (tmdbPoster !== null && !isPosterPath(tmdbPoster)) fields.tmdbPoster = 'Неверный адрес постера'
@@ -200,7 +210,7 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     return {
         title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
         favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
-        watchUrl, streamUrl, sourceId, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
+        watchUrl, sourceId, episodes, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
     } as CreateMediaInput
 }
 
@@ -244,6 +254,13 @@ export function parseSearch(value: unknown): string {
 
 export const maxImportItems = 500
 
+// В копиях от 30.12.2026 была отдельная ссылка на видео. Теперь ссылка одна — watchUrl.
+function fromOldBackup(value: unknown): unknown {
+    if (!value || typeof value !== 'object' || !('streamUrl' in value)) return value
+    const { streamUrl, ...item } = value as Record<string, unknown>
+    return { ...item, watchUrl: item.watchUrl ?? streamUrl ?? null }
+}
+
 // Проверяет файл резервной копии. Ошибка называет номер записи.
 export function parseImport(value: unknown): CreateMediaInput[] {
     const items = (value as { items?: unknown } | null)?.items
@@ -255,7 +272,7 @@ export function parseImport(value: unknown): CreateMediaInput[] {
     }
     return items.map((item, index) => {
         try {
-            return parseCreateMedia(item)
+            return parseCreateMedia(fromOldBackup(item))
         } catch (error) {
             if (!(error instanceof HttpError)) throw error
             const details = Object.entries(error.fields ?? {})

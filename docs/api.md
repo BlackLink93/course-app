@@ -63,10 +63,12 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 - `watchedOn` — дата просмотра `ГГГГ-ММ-ДД`;
 - `runtime` — длительность в минутах, 1–1000;
 - `position` — минута, на которой остановился, 0–1000 (не больше `runtime`);
-- `watchUrl` — где смотреть: ссылка `https://` до 1000 символов;
+- `watchUrl` — ссылка на фильм: `https://` до 1000 символов;
+- `sourceId` — номер на Кинопоиске, только цифры. Если не передан, сервер ищет его сам;
 - `tmdbPoster` — имя картинки в TMDB, например `/abc123.jpg`. Если не передано,
   сервер сам ищет постер и `tmdbId` по названию, году и типу;
-- `season`, `episode`, `seasonEpisodes` — сезон, просмотрено серий (не больше `seasonEpisodes`), серий в сезоне.
+- `season`, `episode`, `seasonEpisodes` — сезон, просмотрено серий (не больше `seasonEpisodes`), серий в сезоне;
+- `episodes` — отмеченные серии по сезонам, например `{ "1": [1, 2, 3] }`.
 
 Другие поля, в том числе `owner_id`, не принимаются.
 
@@ -138,12 +140,30 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 ## GET /api/catalog/movie/:id и /api/catalog/series/:id
 
 Подробности варианта: дополнительно `genre`, `description`, `runtime`
-и `seasons` — число серий по сезонам.
+`seasons` — число серий по сезонам и `kinopoiskId` — номер на Кинопоиске или `null`.
 
 ```
 200 { "data": { ..., "genre": "sci-fi", "runtime": 155, "seasons": {} } }
 404 { "error": { "code": "NOT_FOUND", "message": "Такого фильма нет в кинобазе" } }
 503 { "error": { "code": "CATALOG_UNAVAILABLE", "message": "Кинобаза не отвечает. Попробуйте позже" } }
+```
+
+## GET /api/catalog/series/:id/seasons/:season
+
+Серии сезона из TMDB: номер, название и дата выхода.
+
+```
+200 { "data": [ { "episode": 1, "name": "...", "date": "2026-01-10" } ] }
+404 { "error": { "code": "NOT_FOUND", "message": "..." } }
+```
+
+## GET /api/media/:id/kinopoisk
+
+Номер записи на Кинопоиске. Если его ещё нет, сервер находит его в Wikidata
+по номеру TMDB и сохраняет. Если не нашёл — `null`.
+
+```
+200 { "data": "409424" }
 ```
 
 ## POST /api/media/enrich
@@ -167,22 +187,11 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 ## GET /api/releases
 
 Последняя вышедшая и ближайшая серия для сериалов со статусом `watching` или
-`watched` (до 40). Даты — из TMDB, премьера в стране сериала. Ответ TMDB
+`watched` (до 100). Даты — из TMDB, премьера в стране сериала. Ответ TMDB
 кэшируется на 3 часа.
 
 ```
 200 { "data": [ { "id": "<id записи>", "last": { "date": "2026-12-27", "season": 2, "episode": 4 }, "next": null } ] }
-```
-
-## GET /api/v1/stream-video?movie_id=...
-
-Возвращает потоковый URL (`stream_url`, например HLS `.m3u8` или MP4) и `mime_type`
-для записи пользователя (под RLS). Используется плеером Video.js.
-
-```
-200 { "success": true, "video_playback": { "stream_url": "https://.../master.m3u8", "mime_type": "application/x-mpegURL" } }
-400 { "success": false, "message": "Требуется корректный movie_id." }
-404 { "success": false, "message": "Видео не найдено или URL потока отсутствует." }
 ```
 
 ## GET /api/summary

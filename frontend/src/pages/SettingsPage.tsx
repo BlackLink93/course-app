@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
+import { AlertsSettings } from '../components/AlertsSettings'
 import { DeleteAccount } from '../components/DeleteAccount'
 import { Dialog } from '../components/Dialog'
 import { useSlow } from '../hooks/useSlow'
@@ -256,6 +257,8 @@ export function SettingsPage() {
                     ))}
                 </div>
             </section>
+
+            {!isDemo && <AlertsSettings />}
 
             <section>
                 <h2>Постеры и данные TMDB</h2>

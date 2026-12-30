@@ -64,7 +64,7 @@ function Billboard({ items }: { items: MediaItem[] }) {
                         current.runtime && formatMinutes(current.runtime)].filter(Boolean).join(' · ')}
                 </p>
                 <div className="billboard-controls">
-                    <WatchLink item={current} className="button-hot" compact />
+                    <WatchLink item={current} className="button-hot" />
                     <Link to={`/media/${current.id}`} className="button button-light">Подробнее</Link>
                     {items.length > 1 && (
                         <span className="billboard-arrows">

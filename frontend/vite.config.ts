@@ -2,8 +2,11 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 
-// Правила безопасности страницы (CSP).
-// worker-src/media-src/connect-src разрешают воспроизведение HLS (.m3u8) через Video.js и локальных файлов через blob:.
+// Правила безопасности страницы (CSP). Браузер разрешит сайту обмениваться данными
+// только с нашим сервером и нашей базой, а картинки брать ещё из TMDB.
+// Чужие окна — только плееры известных видеосервисов, скрипты — только наши.
+// media-src https: нужен для прямых ссылок на видео: так загружается только картинка и звук.
+// Локальные видеофайлы и субтитры проигрываются в браузере через blob: и никуда не загружаются.
 function contentSecurityPolicy(env: Record<string, string>): Plugin {
     return {
         name: 'content-security-policy',
@@ -14,13 +17,16 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
             const policy = [
                 "default-src 'none'",
                 "script-src 'self'",
-                "worker-src 'self' blob:",
-                "style-src 'self' 'unsafe-inline'",
-                "font-src 'self' data:",
+                "worker-src 'self'",
+                "style-src 'self'",
+                "font-src 'self'",
                 `img-src 'self' blob: ${supabase} https://image.tmdb.org`,
                 "media-src 'self' blob: https:",
-                `connect-src 'self' ${supabase} ${api} https:`,
-                'frame-src https://www.youtube-nocookie.com',
+                `connect-src 'self' ${supabase} ${api}`,
+                [
+                    'frame-src https://www.youtube-nocookie.com https://rutube.ru https://vkvideo.ru',
+                    'https://ok.ru https://player.vimeo.com https://www.dailymotion.com',
+                ].join(' '),
                 "manifest-src 'self'",
                 "base-uri 'none'",
                 "form-action 'none'",
@@ -46,7 +52,6 @@ export default defineConfig(({ mode }) => ({
                     groups: [
                         { name: 'supabase', test: /node_modules[\\/]@supabase/ },
                         { name: 'router', test: /node_modules[\\/]react-router/ },
-                        { name: 'videojs', test: /node_modules[\\/](video\.js|@videojs)/ },
                     ],
                 },
             },

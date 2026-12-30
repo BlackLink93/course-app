@@ -156,20 +156,6 @@ main:focus { outline: none; }
 .button-danger { background: #b3261e; }
 .button-danger:hover:not(:disabled) { background: #8f1c16; }
 .button-small { min-height: 40px; padding: 6px 12px; font-size: 14px; }
-.btn-kinopoisk-view {
-    border-color: rgb(255 85 0 / 45%);
-    background: #ff5500;
-    color: #fff;
-}
-.btn-kinopoisk-view:hover:not(:disabled) { background: #e04b00; color: #fff; }
-.media-card .btn-kinopoisk-view {
-    width: 100%;
-    min-height: 36px;
-    margin-top: 8px;
-    padding: 6px 10px;
-    font-size: 13px;
-}
-.confirmation-actions { margin-top: 12px; }
 .button:focus-within:has(input) { outline: 3px solid var(--info); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--primary-ink); text-decoration: underline; }
@@ -589,8 +575,6 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; bac
 .trailer-screen { padding: 10px; border-radius: 14px; background: #0d0608; box-shadow: 0 0 0 1px #ffd9a0, 0 0 70px rgb(255 217 160 / 28%); }
 .trailer-screen iframe, .trailer-screen video, .trailer-message { display: grid; width: 100%; min-height: 200px; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; background: #000; }
 .trailer-screen video { display: block; object-fit: contain; }
-.video-container { width: 100%; border-radius: 6px; overflow: hidden; background: #000; }
-.video-container .video-js { width: 100%; border-radius: 6px; }
 .trailer-message { align-content: center; justify-items: center; gap: 18px; padding: 20px; text-align: center; }
 .details-notes { display: grid; max-width: 1120px; gap: 28px; }
 .details-notes h2 { margin-bottom: 8px; }
@@ -768,3 +752,38 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Ссылка на Кинопоиск под карточкой */
+.card-kinopoisk { display: inline-block; padding-block: 6px; color: var(--muted); font-size: 14px; text-decoration: none; }
+.card-kinopoisk:hover { color: var(--primary-ink); text-decoration: underline; }
+
+/* Кинозал */
+.cinema .hint, .trailer-message .hint { max-width: 60ch; color: #d9c3c8; }
+.cinema .trailer-message .actions { justify-content: center; }
+.cinema-form { display: grid; width: min(100%, 560px); grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; text-align: left; }
+.cinema-note { margin-top: 12px; }
+
+/* Галочки серий */
+.episodes-block { display: grid; gap: 10px; }
+.episodes-block h2 span { margin-left: 8px; color: var(--muted); font-size: 14px; font-weight: 400; }
+.season { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.season summary { display: grid; min-height: 52px; align-items: center; grid-template-columns: auto minmax(40px, 1fr) auto; gap: 16px; padding: 10px 16px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.season summary::-webkit-details-marker { display: none; }
+.season summary > span:last-child { color: var(--muted); font-size: 14px; }
+.season summary .progress { margin: 0; }
+.season > .link { margin-left: 12px; }
+.episodes { display: grid; max-height: 460px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 16px; margin: 0; padding: 0 8px 10px; overflow-y: auto; list-style: none; }
+.episodes label { display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.episodes label:hover { background: var(--soft); }
+.episodes label:has(:disabled) { opacity: .6; cursor: default; }
+.episodes input { width: 20px; height: 20px; flex: none; accent-color: var(--hot); }
+.episodes b, .episodes small { display: block; }
+.episodes b { font-size: 15px; font-weight: 550; }
+.episodes small { color: var(--muted); font-size: 13px; }
+.episodes-done { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 560px) {
+    .cinema-form { grid-template-columns: minmax(0, 1fr); }
+    .cinema .trailer-message { aspect-ratio: auto; padding: 24px 14px; }
+}
+.field .hint { font-weight: 400; }
+.providers-list { margin-top: 10px; }

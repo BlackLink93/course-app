@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { authOptions, fetchWithTimeout } from './auth.js'
 import { publishableKey, supabaseUrl } from './config.js'
+import { findKinopoiskId } from './kinopoisk.js'
 import type { SummaryMedia } from './summary.js'
 import { enrichFromCatalog, findMatch, findPoster, findRecommendations, findTrailer, findWatchProviders, getSeriesReleases } from './catalog.js'
 import type { EpisodeDate } from './catalog.js'
@@ -19,7 +20,7 @@ export function createUserClient(token: string): SupabaseClient {
 
 const pageSize = 500
 const summaryColumns =
-    'id, title, kind, status, rating, tmdb_rating, favorite, runtime_min, watched_on, episode, season_episodes, rewatch_count, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genres!media_entry_genres_genre_id_fkey(id, name))'
+    'id, title, kind, status, rating, tmdb_rating, favorite, runtime_min, watched_on, episode, season_episodes, episodes, rewatch_count, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genres!media_entry_genres_genre_id_fkey(id, name))'
 
 // Читает все записи пользователя частями по 500 строк.
 export async function loadMediaForSummary(
@@ -43,7 +44,7 @@ export async function loadMediaForSummary(
 }
 
 const mediaColumns =
-    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, stream_url, source_id, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
+    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, source_id, episodes, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
 
 // Поля сайта → столбцы базы. Владелец — пользователь, которого проверил requireUser.
 function toRow(userId: string, input: CreateMediaInput) {
@@ -66,8 +67,8 @@ function toRow(userId: string, input: CreateMediaInput) {
         episode: input.episode,
         season_episodes: input.seasonEpisodes,
         watch_url: input.watchUrl,
-        stream_url: input.streamUrl,
         source_id: input.sourceId,
+        episodes: input.episodes,
         tmdb_poster: input.tmdbPoster,
         tmdb_id: input.tmdbId,
         tmdb_rating: input.tmdbRating,
@@ -184,9 +185,31 @@ export async function loadWatchProviders(supabase: SupabaseClient, id: string) {
     return { region: result.region, link: result.link, providers: result.providers }
 }
 
+// Номер на Кинопоиске для записи пользователя. Найденный номер запоминаем.
+export async function loadKinopoiskId(supabase: SupabaseClient, id: string): Promise<string | null> {
+    const { data, error } = await supabase
+        .from('media_entries')
+        .select('title, release_year, kind, tmdb_poster, tmdb_id, source_id')
+        .eq('id', id)
+        .maybeSingle()
+    if (error) throw new Error(`Не удалось прочитать запись: ${error.message}`)
+    if (!data) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
+    if (data.source_id) return data.source_id
+    const tmdbId: number | null = data.tmdb_id ??
+        (await findMatch(data.title, data.release_year, data.kind, data.tmdb_poster))?.id ?? null
+    if (!tmdbId) return null
+    const kinopoiskId = await findKinopoiskId(data.kind, tmdbId)
+    if (kinopoiskId) {
+        const { error: saveError } = await supabase
+            .from('media_entries').update({ source_id: kinopoiskId }).eq('id', id)
+        if (saveError) console.error(`Не удалось запомнить номер Кинопоиска: ${saveError.message}`)
+    }
+    return kinopoiskId
+}
+
 export type Release = { id: string; last: EpisodeDate | null; next: EpisodeDate | null }
 
-const maxReleaseSeries = 40
+const maxReleaseSeries = 100
 
 // Даты серий для сериалов, которые человек смотрит или уже досмотрел.
 // Сбой по одному сериалу не мешает показать остальные.
@@ -235,6 +258,7 @@ type EnrichRow = {
     runtime_min: number | null
     description: string
     genre_id: string
+    source_id: string | null
     media_entry_genres?: { genre_id: string }[]
 }
 
@@ -242,7 +266,7 @@ type EnrichRow = {
 export async function enrichMediaEntries(supabase: SupabaseClient, ids: string[]) {
     const { data, error } = await supabase
         .from('media_entries')
-        .select('id, title, release_year, kind, tmdb_id, tmdb_poster, original_title, tmdb_rating, director, cast_names, runtime_min, description, genre_id, media_entry_genres(genre_id)')
+        .select('id, title, release_year, kind, tmdb_id, tmdb_poster, original_title, tmdb_rating, director, cast_names, runtime_min, description, genre_id, source_id, media_entry_genres(genre_id)')
         .in('id', ids)
         .overrideTypes<EnrichRow[], { merge: false }>()
     if (error) throw new Error(`Не удалось прочитать записи: ${error.message}`)
@@ -268,6 +292,8 @@ export async function enrichMediaEntries(supabase: SupabaseClient, ids: string[]
             if (!row.cast_names && details.cast) patch.cast_names = details.cast
             if (row.runtime_min === null && details.runtime !== null) patch.runtime_min = details.runtime
             if (!row.description && details.description) patch.description = details.description
+
+            if (!row.source_id && details.kinopoiskId) patch.source_id = details.kinopoiskId
 
             const existingExtra = new Set((row.media_entry_genres ?? []).map((g) => g.genre_id))
             const toAdd = details.genres
@@ -335,23 +361,6 @@ export async function importMedia(supabase: SupabaseClient, userId: string, item
     return { created: fresh.length, skipped: items.length - fresh.length }
 }
 
-// Потоковый URL записи пользователя (RLS скрывает чужие записи).
-export async function loadMediaStream(supabase: SupabaseClient, id: string) {
-    const { data, error } = await supabase
-        .from('media_entries')
-        .select('stream_url')
-        .eq('id', id)
-        .maybeSingle()
-    if (error) throw new Error(`Не удалось прочитать поток: ${error.message}`)
-    const url = data?.stream_url ?? null
-    if (!url) return null
-
-    const clean = url.split('?')[0].toLowerCase()
-    const mimeType = clean.endsWith('.mp4') ? 'video/mp4'
-        : clean.endsWith('.webm') ? 'video/webm'
-            : 'application/x-mpegURL'
-    return { stream_url: url, mime_type: mimeType }
-}
 
 // Переводит коды ошибок базы в понятные ответы. Остальное станет 500.
 function mapSupabaseError(error: { code: string; message: string }): Error {

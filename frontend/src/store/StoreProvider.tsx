@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { useGenres } from '../hooks/useGenres'
+import { getWatched, withEpisodes } from '../lib/episodes'
 import { errorText } from '../lib/text'
 import { wakeServer } from '../services/api'
 import {
@@ -119,7 +120,8 @@ export function StoreProvider({ session, children }: { session: Session; childre
         }
 
         async function update(id: string, patch: MediaPatch) {
-            const item = await updateMediaEntry(id, patch)
+            const old = items.find((entry) => entry.id === id)
+            const item = await updateMediaEntry(id, old ? withEpisodes(old, patch) : patch)
             replace(item)
             return item
         }
@@ -137,7 +139,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
         }
 
         async function create(draft: MediaDraft, poster: Blob | null) {
-            const item = await createMediaEntry(draft)
+            const item = await createMediaEntry({ ...draft, episodes: getWatched(draft) })
             setItems((current) => [item, ...current])
             if (poster) {
                 try {

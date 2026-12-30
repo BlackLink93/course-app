@@ -6,9 +6,11 @@ process.env.SUPABASE_PUBLISHABLE_KEY ??= 'test'
 process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.TMDB_TOKEN = 'secret'
 const {
-    clearCatalogCache, findPoster, findRecommendations, findTrailer,
-    getCatalogDetails, getSeriesReleases, pickMatch, pickTrailer, searchCatalog, shorten,
+    findPoster, findRecommendations, findTrailer, getCatalogDetails,
+    getSeasonEpisodes, getSeriesReleases, pickMatch, pickTrailer, searchCatalog, shorten,
 } = await import('./catalog.js')
+const { clearCache } = await import('./cache.js')
+const { findKinopoiskId, pickKinopoiskId } = await import('./kinopoisk.js')
 
 const item = {
     id: 1, kind: 'movie' as const, title: 'Дюна: Часть третья', originalTitle: 'Dune: Part Three',
@@ -32,7 +34,7 @@ test('длинное описание обрезается по предложе
 })
 
 test('ответы кинобазы, кэш, прямой tmdb_id, титры и рекомендации', async (t) => {
-    clearCatalogCache()
+    clearCache()
     const calls: { url: URL; auth: string }[] = []
     const answers: Record<string, unknown> = {
         '/3/search/multi': { results: [
@@ -106,4 +108,40 @@ test('трейлер: сначала русский, чужие площадки
     assert.equal(pickTrailer([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en')])?.key, 'trailer-en')
     assert.equal(pickTrailer([video('123456789', 'Trailer', 'ru', 'Vimeo'), video('a/../b?x=1', 'Trailer', 'ru'),
         video('featurette', 'Featurette', 'ru')]), null)
+})
+
+test('номер на Кинопоиске: поиск по TMDB, кэш и негодные значения', async (t) => {
+    clearCache()
+    const calls: URL[] = []
+    const claim = (value: unknown, rank = 'normal') => ({ rank, mainsnak: { datavalue: { value } } })
+    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+        const url = new URL(input)
+        calls.push(url)
+        // Ключ TMDB в чужой сервис не уходит.
+        assert.equal(new Headers(init.headers).get('authorization'), null)
+        if (url.searchParams.get('action') === 'query') {
+            const known = url.searchParams.get('srsearch') === 'haswbstatement:P4947=438631'
+            return Response.json({ query: { search: known ? [{ title: 'Q60834962' }] : [] } })
+        }
+        return Response.json({ claims: { P2603: [claim('409424')] } })
+    })
+    assert.equal(await findKinopoiskId('movie', 438631), '409424')
+    assert.equal(await findKinopoiskId('movie', 438631), '409424')
+    assert.equal(calls.length, 2)
+    assert.equal(await findKinopoiskId('series', 438631), null)
+
+    assert.equal(pickKinopoiskId([claim('1'), claim('2', 'preferred'), claim('3', 'deprecated')]), '2')
+    assert.equal(pickKinopoiskId([claim('../evil'), claim(5), {}]), null)
+})
+
+test('серии сезона: чужие и битые данные не проходят', async (t) => {
+    clearCache()
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ episodes: [
+        { episode_number: 1, name: 'Пилот', air_date: '2008-01-20' },
+        { episode_number: 2, air_date: '' },
+        { episode_number: 0, name: 'Спецвыпуск' }, { name: 'Без номера' },
+    ] }))
+    assert.deepEqual(await getSeasonEpisodes(1, 1), [
+        { episode: 1, name: 'Пилот', date: '2008-01-20' }, { episode: 2, name: '', date: null },
+    ])
 })

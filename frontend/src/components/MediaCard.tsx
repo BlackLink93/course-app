@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
+import { kinopoiskUrl } from '../lib/kinopoisk'
 import { getProgress, kindLabels, statusLabels } from '../lib/text'
 import type { MediaItem } from '../types/media'
-import ExternalLinkButton from './ExternalLinkButton'
 import { FavoriteButton } from './FavoriteButton'
 import { Poster } from './Poster'
 
@@ -24,13 +24,8 @@ export function MediaCard({ item }: { item: MediaItem }) {
             <p className="meta">
                 {progress ? progress.text : `${kindLabels[item.kind]} · ${item.year} · ${item.genreName}`}
             </p>
-            {item.sourceId && (
-                <ExternalLinkButton
-                    sourceId={item.sourceId}
-                    targetSite="kinokino.win"
-                    buttonClass="btn-kinopoisk-view"
-                />
-            )}
+            <a href={kinopoiskUrl(item)} target="_blank" rel="noopener noreferrer" className="card-kinopoisk"
+                aria-label={`«${item.title}» на Кинопоиске`}>Кинопоиск ↗</a>
         </article>
     )
 }

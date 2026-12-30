@@ -1,6 +1,9 @@
 export type MediaKind = 'movie' | 'series'
 export type WatchStatus = 'planned' | 'watching' | 'watched' | 'dropped'
 
+// Просмотренные серии: { "1": [1, 2, 3] } — первый сезон, серии 1–3.
+export type WatchedEpisodes = Record<string, number[]>
+
 export type MediaItem = {
     id: string
     title: string
@@ -21,9 +24,9 @@ export type MediaItem = {
     season: number | null
     episode: number | null // последняя просмотренная серия сезона
     seasonEpisodes: number | null // сколько серий в сезоне
-    watchUrl: string | null // где смотреть: ссылка на фильм в онлайн-кинотеатре
-    streamUrl: string | null // прямой URL видеопотока (HLS .m3u8 / MP4) для Video.js
-    sourceId: string | null // ID фильма во внешнем источнике (например, на Кинопоиске)
+    watchUrl: string | null // где смотреть: ссылка на видео или страницу фильма
+    sourceId: string | null // номер на Кинопоиске: из него строим точную ссылку
+    episodes: WatchedEpisodes // галочки просмотренных серий
     posterPath: string | null // свой файл в закрытом хранилище posters
     tmdbPoster: string | null // имя картинки в кинобазе TMDB
     tmdbId: number | null // id в кинобазе TMDB

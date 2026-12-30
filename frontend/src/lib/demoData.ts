@@ -1,3 +1,4 @@
+import { countWatched } from './episodes'
 import type { Genre } from '../types/genre'
 import type { Collection, MediaItem } from '../types/media'
 import type { MediaStats, StatsKind } from '../services/stats'
@@ -53,8 +54,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
             sourceId: '258687',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 157336,
@@ -86,8 +87,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
             sourceId: '4540126',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 693134,
@@ -119,8 +120,8 @@ export function createDemoItems(): MediaItem[] {
             episode: 4,
             seasonEpisodes: 10,
             watchUrl: null,
-            streamUrl: null,
-            sourceId: null,
+            sourceId: '1343318',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 95396,
@@ -152,8 +153,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
             sourceId: '683999',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 120467,
@@ -185,8 +186,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
             sourceId: '370',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 129,
@@ -218,8 +219,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
-            sourceId: null,
+            sourceId: '1188529',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 546554,
@@ -251,8 +252,8 @@ export function createDemoItems(): MediaItem[] {
             episode: 16,
             seasonEpisodes: 16,
             watchUrl: null,
-            streamUrl: null,
-            sourceId: null,
+            sourceId: '404900',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 1396,
@@ -284,8 +285,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
             sourceId: '725190',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 244786,
@@ -317,8 +318,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
-            sourceId: null,
+            sourceId: '957887',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 508965,
@@ -350,8 +351,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
             sourceId: '1043758',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 496243,
@@ -383,8 +384,8 @@ export function createDemoItems(): MediaItem[] {
             episode: 4,
             seasonEpisodes: 8,
             watchUrl: null,
-            streamUrl: null,
-            sourceId: null,
+            sourceId: '1112513',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 84773,
@@ -416,8 +417,8 @@ export function createDemoItems(): MediaItem[] {
             episode: null,
             seasonEpisodes: null,
             watchUrl: null,
-            streamUrl: null,
             sourceId: '841081',
+            episodes: {},
             posterPath: null,
             tmdbPoster: null,
             tmdbId: 313369,
@@ -530,9 +531,10 @@ export function calculateLocalStats(
     for (const item of filtered) {
         if (item.kind !== 'series') continue
         if (item.status !== 'watched' && item.status !== 'watching') continue
-        const episodes = item.status === 'watched'
+        const last = item.status === 'watched'
             ? (item.episode ?? item.seasonEpisodes ?? 0)
             : (item.episode ?? 0)
+        const episodes = Math.max(last, countWatched(item.episodes))
         if (episodes > 0) {
             seriesEpisodes += episodes
             if (item.runtime) seriesMinutes += episodes * item.runtime

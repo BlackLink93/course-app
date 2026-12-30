@@ -1,32 +1,48 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Cinema } from '../components/Cinema'
 import { CollectionsDialog } from '../components/CollectionsDialog'
 import { ProgressActions } from '../components/ContinueCard'
 import { Dialog } from '../components/Dialog'
+import { EpisodesBlock } from '../components/EpisodesBlock'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Icon } from '../components/Icon'
-import { LocalCinemaPlayer } from '../components/LocalCinemaPlayer'
-import ExternalLinkButton from '../components/ExternalLinkButton';
 import { Poster } from '../components/Poster'
 import { Recommendations } from '../components/Recommendations'
 import { TrailerPlayer } from '../components/TrailerPlayer'
 import { WatchedDialog } from '../components/WatchedDialog'
-import { WatchLink } from '../components/WatchLink'
+import { KinopoiskLink } from '../components/WatchLink'
 import { WatchProviders } from '../components/WatchProviders'
 import { errorText, formatDate, formatMinutes, getProgress, kindLabels, plural, statusLabels, today } from '../lib/text'
+import { getKinopoiskId } from '../services/catalog'
 import { useStore } from '../store/context'
 import { MissingMedia } from './MissingMedia'
 
 export function MediaDetailsPage() {
     const { id } = useParams()
-    const { items, genres, collections, update, remove, toggleCollectionItem, notify } = useStore()
+    const { isDemo, items, genres, collections, update, remove, toggleCollectionItem, notify } = useStore()
     const navigate = useNavigate()
     const [dialog, setDialog] = useState<'none' | 'watched' | 'delete' | 'collections'>('none')
     // Храним id записи, для которой открыт плеер, чтобы при переходе на другой фильм он сам закрылся.
     const [trailerFor, setTrailerFor] = useState('')
-    const [cinemaFor, setCinemaFor] = useState('')
+    const location = useLocation()
+    // С главной «Смотреть» открывает страницу сразу с кинозалом.
+    const [cinemaFor, setCinemaFor] = useState((location.state as { cinema?: string } | null)?.cinema ?? '')
     const [pending, setPending] = useState(false)
     const item = items.find((media) => media.id === id)
+
+    // Старой записи находим номер на Кинопоиске один раз, дальше он хранится в базе.
+    const needsId = !isDemo && item !== undefined && !item.sourceId ? item.id : ''
+    useEffect(() => {
+        if (!needsId) return
+        let active = true
+        getKinopoiskId(needsId)
+            .then((sourceId) => { if (active && sourceId) return update(needsId, { sourceId }) })
+            .catch(() => undefined)
+        return () => { active = false }
+        // update меняется при каждой правке каталога, повторять запрос из-за этого не нужно.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [needsId])
 
     // Чужая запись скрыта RLS и выглядит так же, как несуществующая.
     if (!item) return <MissingMedia />
@@ -137,12 +153,14 @@ export function MediaDetailsPage() {
                             </div>
                         )}
                         <div className="actions">
-                            {media.status !== 'watching' && (
-                                <WatchLink item={media} className="button-light" />
-                            )}
+                            <button type="button" className="button button-hot" aria-pressed={cinemaOpen}
+                                onClick={() => { setTrailerFor(''); setCinemaFor(cinemaOpen ? '' : media.id) }}>
+                                <Icon name="play" size={18} /> {cinemaOpen ? 'Закрыть кинозал' : 'Кинозал'}
+                            </button>
+                            <KinopoiskLink item={media} className="button-glass" />
                             {media.status === 'planned' && (
                                 <>
-                                    <button type="button" className="button button-hot" disabled={pending} onClick={start}>
+                                    <button type="button" className="button button-glass" disabled={pending} onClick={start}>
                                         Начать смотреть
                                     </button>
                                     <button type="button" className="button button-glass" onClick={() => setDialog('watched')}>
@@ -157,7 +175,7 @@ export function MediaDetailsPage() {
                             )}
                             {media.status === 'dropped' && (
                                 <>
-                                    <button type="button" className="button button-hot" disabled={pending} onClick={returnToPlanned}>
+                                    <button type="button" className="button button-glass" disabled={pending} onClick={returnToPlanned}>
                                         Вернуть в планы
                                     </button>
                                     <button type="button" className="button button-glass" onClick={() => setDialog('watched')}>
@@ -167,7 +185,7 @@ export function MediaDetailsPage() {
                             )}
                             {media.status === 'watched' && (
                                 <>
-                                    <button type="button" className="button button-hot" onClick={() => setDialog('watched')}>
+                                    <button type="button" className="button button-glass" onClick={() => setDialog('watched')}>
                                         <Icon name="star" /> {media.rating ? 'Изменить оценку' : 'Поставить оценку'}
                                     </button>
                                     <button type="button" className="button button-glass" disabled={pending} onClick={logRewatch}>
@@ -175,22 +193,10 @@ export function MediaDetailsPage() {
                                     </button>
                                 </>
                             )}
-                            <button type="button" className="button button-glass" aria-pressed={cinemaOpen}
-                                onClick={() => { setTrailerFor(''); setCinemaFor(cinemaOpen ? '' : media.id) }}>
-                                <Icon name="video" size={18} /> {cinemaOpen ? 'Закрыть кинозал' : 'Кинозал'}
-                            </button>
                             <button type="button" className="button button-glass" aria-pressed={trailerOpen}
                                 onClick={() => { setCinemaFor(''); setTrailerFor(trailerOpen ? '' : media.id) }}>
                                 <Icon name="film" /> {trailerOpen ? 'Закрыть трейлер' : 'Трейлер'}
                             </button>
-                            {media.sourceId && (
-                                <ExternalLinkButton
-                                    sourceId={media.sourceId}
-                                    targetSite="kinokino.win"
-                                    buttonClass='btn-kinokino-view'
-
-                                />
-                            )}
                             <FavoriteButton item={media} />
                         </div>
                     </div>
@@ -198,7 +204,7 @@ export function MediaDetailsPage() {
             </section>
 
             {cinemaOpen && (
-                <LocalCinemaPlayer key={`cinema-${media.id}`} item={media} onClose={() => setCinemaFor('')} />
+                <Cinema key={`cinema-${media.id}`} item={media} onClose={() => setCinemaFor('')} />
             )}
 
             {trailerOpen && (
@@ -211,6 +217,8 @@ export function MediaDetailsPage() {
                 {!media.description && !media.note && (
                     <p className="hint">Здесь появятся описание и ваша заметка. Их можно добавить в редактировании.</p>
                 )}
+
+                {media.kind === 'series' && <EpisodesBlock key={`episodes-${media.id}`} item={media} />}
 
                 <WatchProviders key={`providers-${media.id}`} item={media} />
 
@@ -234,13 +242,6 @@ export function MediaDetailsPage() {
 
                 <div className="actions">
                     <Link to={`/media/${media.id}/edit`} className="button button-outline">Редактировать</Link>
-                    {media.sourceId && (
-                        <ExternalLinkButton
-                            sourceId={media.sourceId}
-                            targetSite="kinokino.win"
-                            buttonClass="btn-kinokino-view"
-                        />
-                    )}
                     <button type="button" className="button button-ghost" onClick={() => setDialog('delete')}>Удалить</button>
                 </div>
             </section>
@@ -253,13 +254,6 @@ export function MediaDetailsPage() {
                 <Dialog title={`Удалить «${media.title}»?`} onClose={() => setDialog('none')}>
                     <p>Запись, оценка, заметка и постер исчезнут навсегда.</p>
                     <div className="actions confirmation-actions">
-                        {media.sourceId && (
-                            <ExternalLinkButton
-                                sourceId={media.sourceId}
-                                targetSite="kinokino.win"
-                                buttonClass="btn-kinokino-view"
-                            />
-                        )}
                         <button type="button" className="button button-danger" disabled={pending} onClick={confirmDelete}>
                             {pending ? 'Удаляем…' : 'Удалить'}
                         </button>

@@ -11,6 +11,7 @@ export type SummaryMedia = {
     watched_on: string | null
     episode?: number | null
     season_episodes?: number | null
+    episodes?: Record<string, number[]> | null
     rewatch_count?: number
     genres: { id: string; name: string } | null
     media_entry_genres?: { genres: { id: string; name: string } | null }[]
@@ -126,9 +127,12 @@ export function calculateMediaSummary(
     for (const item of items) {
         if (item.kind !== 'series') continue
         if (item.status !== 'watched' && item.status !== 'watching') continue
-        const episodes = item.status === 'watched'
+        const last = item.status === 'watched'
             ? (item.episode ?? item.season_episodes ?? 0)
             : (item.episode ?? 0)
+        // Галочки точнее: в них есть серии прошлых сезонов.
+        const ticked = Object.values(item.episodes ?? {}).reduce((sum, list) => sum + list.length, 0)
+        const episodes = Math.max(last, ticked)
         if (episodes > 0) {
             seriesEpisodes += episodes
             if (item.runtime_min) seriesMinutes += episodes * item.runtime_min

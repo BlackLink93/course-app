@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createDemoCollections, createDemoItems, demoGenres } from '../lib/demoData'
+import { withEpisodes } from '../lib/episodes'
 import type { Collection, CollectionDraft, MediaDraft, MediaItem, MediaPatch } from '../types/media'
 import { StoreContext } from './context'
 import type { Store, ToastKind } from './context'
@@ -8,8 +9,8 @@ import { ToastList } from './StoreProvider'
 
 type Toast = { id: number; kind: ToastKind; title: string; text?: string }
 
-const storageItemsKey = 'kinovecher-demo-items-v2'
-const storageCollectionsKey = 'kinovecher-demo-collections-v2'
+const storageItemsKey = 'kinovecher-demo-items-v3'
+const storageCollectionsKey = 'kinovecher-demo-collections-v3'
 const storageGoalKey = 'kinovecher-demo-goal-v1'
 
 function readSaved<T>(key: string, fallback: () => T): T {
@@ -97,7 +98,7 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             if (!item) throw new Error('Запись не найдена.')
             const updated: MediaItem = {
                 ...item,
-                ...patch,
+                ...withEpisodes(item, patch),
                 genreName: genreMap.get(patch.genre ?? item.genre) ?? item.genreName,
                 updatedAt: now,
             }

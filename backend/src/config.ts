@@ -21,3 +21,6 @@ export const host = process.env.HOST ?? '0.0.0.0'
 // Ключ кинобазы TMDB. Необязательный: без него сайт работает, но сам постеры не ищет.
 export const tmdbToken = process.env.TMDB_TOKEN?.trim() ?? ''
 export const tmdbApiUrl = process.env.TMDB_API_URL ?? 'https://api.themoviedb.org/3'
+
+// Открытая база Wikidata: по номеру TMDB подсказывает номер на Кинопоиске. Ключ не нужен.
+export const wikidataApiUrl = process.env.WIKIDATA_API_URL ?? 'https://www.wikidata.org/w/api.php'
