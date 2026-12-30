@@ -51,6 +51,8 @@
    - Redirect URLs: `https://course-app-catalog.onrender.com`,
      `https://course-app-catalog.onrender.com/**` и адреса localhost для разработки.
 3. Подтверждение email включено.
+4. Владелец сайта, чьи ссылки видят все, добавляется вручную в SQL Editor:
+   `insert into public.catalog_admins (user_id) values ('<id из Authentication → Users>');`
 
 ## Обновление
 

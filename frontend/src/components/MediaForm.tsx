@@ -5,6 +5,7 @@ import { useCatalogSearch } from '../hooks/useCatalogSearch'
 import { useSlow } from '../hooks/useSlow'
 import { extractKinopoiskId } from '../lib/kinopoisk'
 import { errorText, kindLabels, maxYear, minYear, statusLabels, today } from '../lib/text'
+import { isShareableUrl } from '../lib/sharedHosts'
 import { normalizeUrl } from '../lib/watchUrl'
 import { getCatalogDetails, tmdbImage } from '../services/catalog'
 import type { CatalogItem } from '../services/catalog'
@@ -39,7 +40,7 @@ type MediaFormProps = {
 }
 
 export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormProps) {
-    const { isDemo, items, genres, reload } = useStore()
+    const { isDemo, items, genres, canShareLinks, reload } = useStore()
     const [draft, setDraft] = useState(initialValues)
     // Числа храним как текст, пока человек печатает: иначе поле нельзя очистить.
     const [numbers, setNumbers] = useState<Record<NumberField, string>>(() => ({
@@ -453,7 +454,13 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                         onChange={(event) => setDraft({ ...draft, watchUrl: event.target.value })} />
                     {shown.watchUrl && <span className="field-error">{shown.watchUrl}</span>}
                     <span className="hint">
-                        Необязательно. Если вставить, «Смотреть» откроет её вместо поиска на вашем сервисе.
+                        {!canShareLinks || !watchUrl
+                            ? `Необязательно. Если вставить, «Смотреть» откроет её вместо поиска на вашем сервисе.${canShareLinks ? ' Ссылку на официальный сервис получат все пользователи.' : ''}`
+                            : !isShareableUrl(watchUrl)
+                                ? 'Эту ссылку увидите только вы: этого сайта нет в списке официальных сервисов.'
+                                : draft.tmdbId === null
+                                    ? 'Чтобы ссылку получили все, выберите фильм из подсказки в поле «Название».'
+                                    : 'Эту ссылку получат все, у кого есть этот фильм.'}
                     </span>
                 </label>
 

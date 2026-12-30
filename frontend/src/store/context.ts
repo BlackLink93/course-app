@@ -17,6 +17,9 @@ export type Store = {
     load: ItemsLoad
     genres: Genre[]
     posterLinks: Record<string, string>
+    // Ссылки на просмотр, общие для всех, и может ли этот человек их давать.
+    sharedLinks: Record<string, string>
+    canShareLinks: boolean
     reload: () => void
     create: (draft: MediaDraft, poster: Blob | null) => Promise<MediaItem>
     update: (id: string, patch: MediaPatch) => Promise<MediaItem>

@@ -7,6 +7,7 @@ import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
 import { formatMinutes, getProgress, plural } from './text'
 import { elapsedMinutes, estimateWatchedMinute } from './watchSession'
+import { isShareableUrl } from './sharedHosts'
 import { watchServices } from './watchService'
 import { isSafeUrl, normalizeUrl } from './watchUrl'
 
@@ -163,6 +164,15 @@ describe('watch link', () => {
         expect(isSafeUrl('https://www.ivi.ru/watch/1')).toBe(true)
         for (const bad of [null, '', 'javascript:alert(1)', 'data:text/html,x', 'http://ivi.ru/1', 'https://user@ivi.ru/1', 'x']) {
             expect(isSafeUrl(bad)).toBe(false)
+        }
+    })
+
+    it('shares only official services', () => {
+        for (const good of ['https://www.ivi.ru/watch/1', 'https://hd.kinopoisk.ru/film/1', 'https://youtu.be/abc']) {
+            expect(isShareableUrl(good)).toBe(true)
+        }
+        for (const bad of ['https://ivi.ru.evil.com/1', 'https://evil.com/ivi.ru/', 'https://notivi.ru/1', 'https://ivi.ru@evil.com/', 'https://ivi.ru:8443/', null]) {
+            expect(isShareableUrl(bad)).toBe(false)
         }
     })
 

@@ -4,6 +4,7 @@ import { kinopoiskUrl } from '../lib/kinopoisk'
 import { startWatchSession } from '../lib/watchSession'
 import { setWatchService, useWatchService, watchServices } from '../lib/watchService'
 import { isSafeUrl } from '../lib/watchUrl'
+import { sharedKey } from '../services/sharedLinks'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 import { Dialog } from './Dialog'
@@ -38,19 +39,22 @@ export function KinopoiskLink({ item, className }: LinkProps) {
     )
 }
 
-// «Смотреть» открывает вставленную ссылку, а без неё — поиск фильма на выбранном сервисе.
+// «Смотреть» открывает свою ссылку, потом общую от владельца сайта, а без них — поиск фильма на выбранном сервисе.
 // Если сервис ещё не выбран, спрашиваем один раз.
 export function WatchLink({ item, className }: LinkProps) {
     const handleClick = useStartWatching(item)
     const service = useWatchService()
     const [choosing, setChoosing] = useState(false)
+    const { sharedLinks } = useStore()
     const own = isSafeUrl(item.watchUrl) ? item.watchUrl : null
+    const shared = sharedLinks[sharedKey(item)] ?? null
+    const link = own ?? (isSafeUrl(shared) ? shared : null)
     const label = <><Icon name="play" size={18} /> Смотреть</>
 
-    if (own || service) {
+    if (link || service) {
         return (
-            <a href={own ?? service?.url(item)} target="_blank" rel="noopener noreferrer"
-                title={own ? 'Откроется ваша ссылка' : `Откроется ${service?.name}`}
+            <a href={link ?? service?.url(item)} target="_blank" rel="noopener noreferrer"
+                title={own ? 'Откроется ваша ссылка' : link ? 'Откроется ссылка на этот фильм' : `Откроется ${service?.name}`}
                 className={`button ${className}`} onClick={handleClick}>
                 {label}
             </a>

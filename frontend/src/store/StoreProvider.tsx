@@ -18,6 +18,7 @@ import {
     clearAllUserData, createMediaEntry, deleteMediaEntry, getMediaEntries, updateMediaEntry,
 } from '../services/media'
 import { getPosterLinks, removePoster, uploadPoster } from '../services/posters'
+import { getCanShareLinks, getSharedLinks } from '../services/sharedLinks'
 import type { Collection, CollectionDraft, ItemsLoad, MediaDraft, MediaItem, MediaPatch } from '../types/media'
 import { StoreContext } from './context'
 import type { Store, ToastKind } from './context'
@@ -60,6 +61,8 @@ export function StoreProvider({ session, children }: { session: Session; childre
     const [attempt, setAttempt] = useState(0)
     const [posterLinks, setPosterLinks] = useState<Record<string, string>>({})
     const [linksAge, setLinksAge] = useState(0)
+    const [sharedLinks, setSharedLinks] = useState<Record<string, string>>({})
+    const [canShareLinks, setCanShareLinks] = useState(false)
     const [toasts, setToasts] = useState<Toast[]>([])
     const { load: genresLoad } = useGenres(attempt)
 
@@ -71,12 +74,16 @@ export function StoreProvider({ session, children }: { session: Session; childre
             getMediaEntries(),
             getCollections().catch(() => [] as Collection[]),
             getYearlyGoal(currentYear).catch(() => null),
+            getSharedLinks().catch(() => ({})),
+            getCanShareLinks().catch(() => false),
         ])
-            .then(([loadedItems, loadedCollections, loadedGoal]) => {
+            .then(([loadedItems, loadedCollections, loadedGoal, loadedLinks, canShare]) => {
                 if (!active) return
                 setItems(loadedItems)
                 setCollections(loadedCollections)
                 setYearlyGoalState(loadedGoal)
+                setSharedLinks(loadedLinks)
+                setCanShareLinks(canShare)
                 setLoad({ status: 'success' })
             })
             .catch((error: unknown) => {
@@ -119,10 +126,16 @@ export function StoreProvider({ session, children }: { session: Session; childre
             setItems((current) => current.map((old) => old.id === item.id ? item : old))
         }
 
+        // Общую ссылку меняет сама база, поэтому после своей правки перечитываем список.
+        function refreshSharedLinks() {
+            if (canShareLinks) getSharedLinks().then(setSharedLinks).catch(() => undefined)
+        }
+
         async function update(id: string, patch: MediaPatch) {
             const old = items.find((entry) => entry.id === id)
             const item = await updateMediaEntry(id, old ? withEpisodes(old, patch) : patch)
             replace(item)
+            if ('watchUrl' in patch) refreshSharedLinks()
             return item
         }
 
@@ -141,6 +154,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
         async function create(draft: MediaDraft, poster: Blob | null) {
             const item = await createMediaEntry({ ...draft, episodes: getWatched(draft) })
             setItems((current) => [item, ...current])
+            if (item.watchUrl) refreshSharedLinks()
             if (poster) {
                 try {
                     await setPoster(item, poster)
@@ -219,6 +233,8 @@ export function StoreProvider({ session, children }: { session: Session; childre
             load,
             genres: genresLoad.status === 'success' ? genresLoad.data : [],
             posterLinks,
+            sharedLinks,
+            canShareLinks,
             reload: () => {
                 setLoad({ status: 'loading' })
                 setAttempt((value) => value + 1)
@@ -227,7 +243,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
             createCollection, updateCollection, setCollectionSharing, deleteCollection, toggleCollectionItem,
             notify,
         }
-    }, [userId, session.user.email, items, collections, yearlyGoal, load, genresLoad, posterLinks, notify])
+    }, [userId, session.user.email, items, collections, yearlyGoal, load, genresLoad, posterLinks, sharedLinks, canShareLinks, notify])
 
     return (
         <StoreContext value={store}>

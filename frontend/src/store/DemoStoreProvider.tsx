@@ -204,6 +204,8 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             load: { status: 'success' },
             genres: demoGenres,
             posterLinks,
+            sharedLinks: {},
+            canShareLinks: false,
             reload: () => {
                 changeItems(createDemoItems)
                 changeCollections(createDemoCollections)
