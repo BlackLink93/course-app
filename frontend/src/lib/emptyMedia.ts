@@ -21,6 +21,7 @@ export const emptyMedia: MediaDraft = {
     seasonEpisodes: null,
     watchUrl: null,
     streamUrl: null,
+    sourceId: null,
     tmdbPoster: null,
     tmdbId: null,
     tmdbRating: null,

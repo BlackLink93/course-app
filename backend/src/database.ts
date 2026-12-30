@@ -43,7 +43,7 @@ export async function loadMediaForSummary(
 }
 
 const mediaColumns =
-    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, stream_url, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
+    'id, owner_id, genre_id, title, original_title, description, kind, status, release_year, rating, favorite, note, watched_on, runtime_min, position_min, season, episode, season_episodes, poster_path, watch_url, stream_url, source_id, tmdb_poster, tmdb_id, tmdb_rating, director, cast_names, rewatch_count, created_at, updated_at, genres!media_entries_genre_id_fkey(id, name), media_entry_genres(genre_id)'
 
 // Поля сайта → столбцы базы. Владелец — пользователь, которого проверил requireUser.
 function toRow(userId: string, input: CreateMediaInput) {
@@ -67,6 +67,7 @@ function toRow(userId: string, input: CreateMediaInput) {
         season_episodes: input.seasonEpisodes,
         watch_url: input.watchUrl,
         stream_url: input.streamUrl,
+        source_id: input.sourceId,
         tmdb_poster: input.tmdbPoster,
         tmdb_id: input.tmdbId,
         tmdb_rating: input.tmdbRating,

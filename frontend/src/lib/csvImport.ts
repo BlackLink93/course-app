@@ -257,6 +257,7 @@ export function parseExternalCsv(text: string, fallbackGenre = 'drama'): CsvImpo
             seasonEpisodes: null,
             watchUrl: null,
             streamUrl: null,
+            sourceId: null,
             tmdbPoster: null,
             tmdbId: null,
             tmdbRating: null,

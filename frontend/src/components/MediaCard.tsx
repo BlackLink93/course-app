@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { getProgress, kindLabels, statusLabels } from '../lib/text'
 import type { MediaItem } from '../types/media'
+import ExternalLinkButton from './ExternalLinkButton'
 import { FavoriteButton } from './FavoriteButton'
 import { Poster } from './Poster'
 
@@ -23,6 +24,13 @@ export function MediaCard({ item }: { item: MediaItem }) {
             <p className="meta">
                 {progress ? progress.text : `${kindLabels[item.kind]} · ${item.year} · ${item.genreName}`}
             </p>
+            {item.sourceId && (
+                <ExternalLinkButton
+                    sourceId={item.sourceId}
+                    targetSite="kinopoisk"
+                    buttonClass="btn-kinopoisk-view"
+                />
+            )}
         </article>
     )
 }

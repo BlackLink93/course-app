@@ -4,7 +4,7 @@ import type { Collection, MediaItem, MediaKind } from '../types/media'
 const backupFields = [
     'title', 'originalTitle', 'description', 'kind', 'status', 'year', 'rating', 'genre',
     'extraGenres', 'favorite', 'note', 'watchedOn', 'runtime', 'position', 'season',
-    'episode', 'seasonEpisodes', 'watchUrl', 'streamUrl', 'tmdbPoster', 'tmdbId', 'tmdbRating',
+    'episode', 'seasonEpisodes', 'watchUrl', 'streamUrl', 'sourceId', 'tmdbPoster', 'tmdbId', 'tmdbRating',
     'director', 'cast', 'rewatchCount',
 ] as const
 

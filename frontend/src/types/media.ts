@@ -23,6 +23,7 @@ export type MediaItem = {
     seasonEpisodes: number | null // сколько серий в сезоне
     watchUrl: string | null // где смотреть: ссылка на фильм в онлайн-кинотеатре
     streamUrl: string | null // прямой URL видеопотока (HLS .m3u8 / MP4) для Video.js
+    sourceId: string | null // ID фильма во внешнем источнике (например, на Кинопоиске)
     posterPath: string | null // свой файл в закрытом хранилище posters
     tmdbPoster: string | null // имя картинки в кинобазе TMDB
     tmdbId: number | null // id в кинобазе TMDB

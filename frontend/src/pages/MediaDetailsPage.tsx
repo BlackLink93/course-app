@@ -6,6 +6,7 @@ import { Dialog } from '../components/Dialog'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Icon } from '../components/Icon'
 import { LocalCinemaPlayer } from '../components/LocalCinemaPlayer'
+import ExternalLinkButton from '../components/ExternalLinkButton';
 import { Poster } from '../components/Poster'
 import { Recommendations } from '../components/Recommendations'
 import { TrailerPlayer } from '../components/TrailerPlayer'
@@ -112,7 +113,7 @@ export function MediaDetailsPage() {
                         </div>
                         <p>
                             {[kindLabels[media.kind], media.year, allGenreNames.join(', '),
-                                media.runtime && formatMinutes(media.runtime)].filter(Boolean).join(' · ')}
+                            media.runtime && formatMinutes(media.runtime)].filter(Boolean).join(' · ')}
                         </p>
                         {(media.director || media.cast) && (
                             <p className="details-credits">
@@ -182,6 +183,13 @@ export function MediaDetailsPage() {
                                 onClick={() => { setCinemaFor(''); setTrailerFor(trailerOpen ? '' : media.id) }}>
                                 <Icon name="film" /> {trailerOpen ? 'Закрыть трейлер' : 'Трейлер'}
                             </button>
+                            {media.sourceId && (
+                                <ExternalLinkButton
+                                    sourceId={media.sourceId}
+                                    targetSite="kinopoisk"
+                                    buttonClass="btn-kinopoisk-view"
+                                />
+                            )}
                             <FavoriteButton item={media} />
                         </div>
                     </div>
@@ -225,6 +233,13 @@ export function MediaDetailsPage() {
 
                 <div className="actions">
                     <Link to={`/media/${media.id}/edit`} className="button button-outline">Редактировать</Link>
+                    {media.sourceId && (
+                        <ExternalLinkButton
+                            sourceId={media.sourceId}
+                            targetSite="kinopoisk"
+                            buttonClass="btn-kinopoisk-view"
+                        />
+                    )}
                     <button type="button" className="button button-ghost" onClick={() => setDialog('delete')}>Удалить</button>
                 </div>
             </section>
@@ -236,7 +251,14 @@ export function MediaDetailsPage() {
             {dialog === 'delete' && (
                 <Dialog title={`Удалить «${media.title}»?`} onClose={() => setDialog('none')}>
                     <p>Запись, оценка, заметка и постер исчезнут навсегда.</p>
-                    <div className="actions">
+                    <div className="actions confirmation-actions">
+                        {media.sourceId && (
+                            <ExternalLinkButton
+                                sourceId={media.sourceId}
+                                targetSite="kinopoisk"
+                                buttonClass="btn-kinopoisk-view"
+                            />
+                        )}
                         <button type="button" className="button button-danger" disabled={pending} onClick={confirmDelete}>
                             {pending ? 'Удаляем…' : 'Удалить'}
                         </button>

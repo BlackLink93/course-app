@@ -156,6 +156,20 @@ main:focus { outline: none; }
 .button-danger { background: #b3261e; }
 .button-danger:hover:not(:disabled) { background: #8f1c16; }
 .button-small { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.btn-kinopoisk-view {
+    border-color: rgb(255 85 0 / 45%);
+    background: #ff5500;
+    color: #fff;
+}
+.btn-kinopoisk-view:hover:not(:disabled) { background: #e04b00; color: #fff; }
+.media-card .btn-kinopoisk-view {
+    width: 100%;
+    min-height: 36px;
+    margin-top: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+.confirmation-actions { margin-top: 12px; }
 .button:focus-within:has(input) { outline: 3px solid var(--info); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--primary-ink); text-decoration: underline; }

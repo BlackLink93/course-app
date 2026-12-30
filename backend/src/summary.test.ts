@@ -79,7 +79,7 @@ test('запись из одних обязательных полей прох�
         ...correct, title: 'Дюна', originalTitle: '', extraGenres: [],
         note: '', watchedOn: null, runtime: null,
         position: null, season: null, episode: null, seasonEpisodes: null,
-        watchUrl: null, streamUrl: null, tmdbPoster: null, tmdbId: null, tmdbRating: null,
+        watchUrl: null, streamUrl: null, sourceId: null, tmdbPoster: null, tmdbId: null, tmdbRating: null,
         director: '', cast: '', rewatchCount: 0,
     })
     assert.equal(parseCreateMedia({ ...correct, rating: null }).rating, null)
@@ -102,6 +102,10 @@ test('неверная запись и связанные поля — ошиб�
         parseCreateMedia({ ...correct, streamUrl: 'https://cdn.example/video/master.m3u8' }).streamUrl,
         'https://cdn.example/video/master.m3u8',
     )
+    assert.throws(() => parseCreateMedia({ ...correct, sourceId: '435/../../evil' }), is400)
+    assert.throws(() => parseCreateMedia({ ...correct, sourceId: 'a'.repeat(65) }), is400)
+    assert.equal(parseCreateMedia({ ...correct, sourceId: ' 435 ' }).sourceId, '435')
+    assert.equal(parseCreateMedia({ ...correct, sourceId: '   ' }).sourceId, null)
     assert.throws(() => parseCreateMedia({ ...correct, tmdbPoster: '//evil.example/a.jpg' }), is400)
     assert.throws(() => parseCreateMedia({ ...correct, tmdbPoster: '/../a.jpg' }), is400)
     assert.throws(() => parseCreateMedia({ ...correct, runtime: 90, position: 95 }), is400)

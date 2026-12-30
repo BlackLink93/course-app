@@ -44,6 +44,7 @@ export type CreateMediaInput = {
     seasonEpisodes: number | null
     watchUrl: string | null
     streamUrl: string | null
+    sourceId: string | null
     tmdbPoster: string | null
     tmdbId: number | null
     tmdbRating: number | null
@@ -55,7 +56,7 @@ export type CreateMediaInput = {
 const allowedFields = [
     'title', 'originalTitle', 'description', 'kind', 'status', 'year', 'rating',
     'genre', 'extraGenres', 'favorite', 'note', 'watchedOn', 'runtime', 'position',
-    'season', 'episode', 'seasonEpisodes', 'watchUrl', 'streamUrl', 'tmdbPoster',
+    'season', 'episode', 'seasonEpisodes', 'watchUrl', 'streamUrl', 'sourceId', 'tmdbPoster',
     'tmdbId', 'tmdbRating', 'director', 'cast', 'rewatchCount',
 ]
 
@@ -82,6 +83,12 @@ function isWatchUrl(value: unknown): value is string {
 function isStreamUrl(value: unknown): value is string {
     return typeof value === 'string' && value.length <= 2000 &&
         /^https:\/\/\S+$/.test(value) && URL.canParse(value)
+}
+
+// Внешний ID фильма (например, ID на Кинопоиске): до 64 латинских букв, цифр, дефисов или _.
+function isSourceId(value: unknown): value is string {
+    return typeof value === 'string' && value.length >= 1 && value.length <= 64 &&
+        /^[A-Za-z0-9_-]+$/.test(value)
 }
 
 // Проверяет тело запроса и возвращает только разрешённые поля.
@@ -146,6 +153,10 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     const streamUrl = body.streamUrl ?? null
     if (streamUrl !== null && !isStreamUrl(streamUrl)) fields.streamUrl = 'Ссылка на поток должна начинаться с https://'
 
+    const rawSourceId = typeof body.sourceId === 'string' ? body.sourceId.trim() : body.sourceId
+    const sourceId = rawSourceId === undefined || rawSourceId === null || rawSourceId === '' ? null : rawSourceId
+    if (sourceId !== null && !isSourceId(sourceId)) fields.sourceId = 'Допустимы только цифры, латинские буквы, - и _ (до 64 символов)'
+
     const tmdbPoster = body.tmdbPoster ?? null
     if (tmdbPoster !== null && !isPosterPath(tmdbPoster)) fields.tmdbPoster = 'Неверный адрес постера'
 
@@ -189,7 +200,7 @@ export function parseCreateMedia(value: unknown): CreateMediaInput {
     return {
         title, originalTitle, description, kind, status, year, rating, genre, extraGenres,
         favorite, note, watchedOn, runtime, position, season, episode, seasonEpisodes,
-        watchUrl, streamUrl, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
+        watchUrl, streamUrl, sourceId, tmdbPoster, tmdbId, tmdbRating, director, cast, rewatchCount,
     } as CreateMediaInput
 }
 
