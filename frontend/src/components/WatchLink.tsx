@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { kinopoiskUrl } from '../lib/kinopoisk'
 import { startWatchSession } from '../lib/watchSession'
+import { setWatchService, useWatchService, watchServices } from '../lib/watchService'
 import { isSafeUrl } from '../lib/watchUrl'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
+import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 
 type LinkProps = { item: MediaItem; className: string }
@@ -35,22 +38,45 @@ export function KinopoiskLink({ item, className }: LinkProps) {
     )
 }
 
-// «Смотреть» открывает вставленную ссылку в новой вкладке. Если ссылки нет,
-// на странице фильма предлагаем её добавить, а в карточках ведём на Кинопоиск.
-export function WatchLink({ item, className, canAdd = false }: LinkProps & { canAdd?: boolean }) {
+// «Смотреть» открывает вставленную ссылку, а без неё — поиск фильма на выбранном сервисе.
+// Если сервис ещё не выбран, спрашиваем один раз.
+export function WatchLink({ item, className }: LinkProps) {
     const handleClick = useStartWatching(item)
-    if (isSafeUrl(item.watchUrl)) {
+    const service = useWatchService()
+    const [choosing, setChoosing] = useState(false)
+    const own = isSafeUrl(item.watchUrl) ? item.watchUrl : null
+    const label = <><Icon name="play" size={18} /> Смотреть</>
+
+    if (own || service) {
         return (
-            <a href={item.watchUrl} target="_blank" rel="noopener noreferrer"
+            <a href={own ?? service?.url(item)} target="_blank" rel="noopener noreferrer"
+                title={own ? 'Откроется ваша ссылка' : `Откроется ${service?.name}`}
                 className={`button ${className}`} onClick={handleClick}>
-                <Icon name="play" size={18} /> Смотреть
+                {label}
             </a>
         )
     }
-    if (!canAdd) return <KinopoiskLink item={item} className={className} />
     return (
-        <Link to={`/media/${item.id}/edit#media-watchUrl`} className={`button ${className}`}>
-            <Icon name="plus" size={18} /> Ссылка для просмотра
-        </Link>
+        <>
+            <button type="button" className={`button ${className}`} onClick={() => setChoosing(true)}>{label}</button>
+            {choosing && (
+                <Dialog title="Где будете смотреть?" onClose={() => setChoosing(false)}>
+                    <p>Сайт запомнит выбор и будет открывать поиск фильма на этом сервисе. Изменить можно в настройках.</p>
+                    <div className="actions">
+                        {watchServices.map(({ id, name, url }) => (
+                            <a key={id} href={url(item)} target="_blank" rel="noopener noreferrer"
+                                className="button button-outline"
+                                onClick={() => { handleClick(); setChoosing(false); setWatchService(id) }}>
+                                {name}
+                            </a>
+                        ))}
+                    </div>
+                    <div className="actions">
+                        <Link to={`/media/${item.id}/edit#media-watchUrl`} className="button button-ghost">Вставить свою ссылку</Link>
+                        <button type="button" className="button button-ghost" onClick={() => setChoosing(false)}>Отмена</button>
+                    </div>
+                </Dialog>
+            )}
+        </>
     )
 }

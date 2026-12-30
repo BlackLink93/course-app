@@ -7,6 +7,7 @@ import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
 import { formatMinutes, getProgress, plural } from './text'
 import { elapsedMinutes, estimateWatchedMinute } from './watchSession'
+import { watchServices } from './watchService'
 import { isSafeUrl, normalizeUrl } from './watchUrl'
 
 describe('text helpers', () => {
@@ -163,6 +164,16 @@ describe('watch link', () => {
         for (const bad of [null, '', 'javascript:alert(1)', 'data:text/html,x', 'http://ivi.ru/1', 'https://user@ivi.ru/1', 'x']) {
             expect(isSafeUrl(bad)).toBe(false)
         }
+    })
+
+    it('searches the chosen service by title', () => {
+        const film = { kind: 'movie' as const, sourceId: '409424', title: 'Дюна & Ко', year: 2021 }
+        const url = (id: string) => new URL(watchServices.find((service) => service.id === id)!.url(film))
+        expect(url('rutube').searchParams.get('query')).toBe('Дюна & Ко 2021')
+        expect(url('ivi').searchParams.get('ivi_search')).toBe('Дюна & Ко')
+        expect(url('kinopoisk').href).toBe('https://www.kinopoisk.ru/film/409424/')
+        for (const { url: make } of watchServices) expect(isSafeUrl(make(film))).toBe(true)
+        expect(new URL(watchServices[0].url({ ...film, kind: 'series' })).searchParams.get('query')).toBe('Дюна & Ко сериал')
     })
 
     it('cleans pasted text', () => {

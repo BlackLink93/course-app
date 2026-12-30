@@ -148,7 +148,7 @@ export function MediaDetailsPage() {
                             </div>
                         )}
                         <div className="actions">
-                            <WatchLink item={media} className="button-hot" canAdd />
+                            <WatchLink item={media} className="button-hot" />
                             <KinopoiskLink item={media} className="button-glass" />
                             {media.status === 'planned' && (
                                 <>

@@ -12,6 +12,7 @@ import type { SavedCollection } from '../lib/backup'
 import { decodeCsv, parseExternalCsv } from '../lib/csvImport'
 import { supabase } from '../lib/supabase'
 import { errorText, plural, today } from '../lib/text'
+import { setWatchService, useWatchService, watchServices } from '../lib/watchService'
 import { emptyMedia } from '../lib/emptyMedia'
 import { enrichEntries, findPosters } from '../services/catalog'
 import {
@@ -70,6 +71,7 @@ export function SettingsPage() {
         createCollection, toggleCollectionItem, notify,
     } = useStore()
     const { theme, setTheme } = useTheme()
+    const service = useWatchService()
     const [params] = useSearchParams()
     const [importing, setImporting] = useState(false)
     const [searching, setSearching] = useState(false)
@@ -256,6 +258,17 @@ export function SettingsPage() {
                         <button key={value} type="button" aria-pressed={theme === value} onClick={() => setTheme(value)}>{label}</button>
                     ))}
                 </div>
+            </section>
+
+            <section>
+                <h2>Где смотреть</h2>
+                <p>Кнопка «Смотреть» откроет поиск фильма на этом сервисе. Если у фильма есть ваша ссылка, откроется она.</p>
+                <div className="chips chips-wrap" role="group" aria-label="Где смотреть">
+                    {watchServices.map(({ id, name }) => (
+                        <button key={id} type="button" aria-pressed={service?.id === id} onClick={() => setWatchService(id)}>{name}</button>
+                    ))}
+                </div>
+                <p className="hint">Есть ли фильм на сервисе, сайт заранее не знает. Выбор хранится на этом устройстве.</p>
             </section>
 
             {!isDemo && <AlertsSettings />}

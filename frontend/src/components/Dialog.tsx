@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 type DialogProps = { title: string; onClose: () => void; children: ReactNode }
 
 // Окно поверх страницы. Браузерный <dialog> сам удерживает фокус и закрывается по Esc.
+// Рисуем его в конце страницы, чтобы на него не влияли цвета блока, откуда его открыли.
 export function Dialog({ title, onClose, children }: DialogProps) {
     const ref = useRef<HTMLDialogElement>(null)
 
@@ -16,7 +18,7 @@ export function Dialog({ title, onClose, children }: DialogProps) {
         }
     }, [])
 
-    return (
+    return createPortal(
         <dialog ref={ref} aria-label={title}
             onCancel={(event) => { event.preventDefault(); onClose() }}
             onKeyDown={(event) => {
@@ -31,6 +33,7 @@ export function Dialog({ title, onClose, children }: DialogProps) {
                 <h2>{title}</h2>
                 {children}
             </div>
-        </dialog>
+        </dialog>,
+        document.body,
     )
 }

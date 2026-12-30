@@ -64,7 +64,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
     const fileInput = useRef<HTMLInputElement>(null)
 
     const preview = useMemo(() => poster ? URL.createObjectURL(poster) : '', [poster])
-    // С кнопки «Ссылка для просмотра» сразу попадаем в поле ссылки.
+    // Со ссылки «Вставить свою ссылку» сразу попадаем в поле ссылки.
     const { hash } = useLocation()
     useEffect(() => {
         if (hash !== '#media-watchUrl') return
@@ -453,7 +453,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                         onChange={(event) => setDraft({ ...draft, watchUrl: event.target.value })} />
                     {shown.watchUrl && <span className="field-error">{shown.watchUrl}</span>}
                     <span className="hint">
-                        Кнопка «Смотреть» откроет этот адрес в новой вкладке. Ссылка на Кинопоиск появится сама.
+                        Необязательно. Если вставить, «Смотреть» откроет её вместо поиска на вашем сервисе.
                     </span>
                 </label>
 
