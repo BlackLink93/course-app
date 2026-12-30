@@ -9,7 +9,7 @@ export interface ExternalLinkButtonProps {
 const ExternalLinkButton: React.FC<ExternalLinkButtonProps> = ({
     sourceId,
     targetSite,
-    buttonClass = 'btn-kinopoisk-view',
+    buttonClass = 'btn-kinokino-view',
 }) => {
     const cleanId = sourceId.trim()
     if (!cleanId) return null

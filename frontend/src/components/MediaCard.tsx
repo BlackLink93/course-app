@@ -27,7 +27,7 @@ export function MediaCard({ item }: { item: MediaItem }) {
             {item.sourceId && (
                 <ExternalLinkButton
                     sourceId={item.sourceId}
-                    targetSite="kinopoisk"
+                    targetSite="kinokino.win"
                     buttonClass="btn-kinopoisk-view"
                 />
             )}

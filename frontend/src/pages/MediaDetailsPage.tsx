@@ -186,8 +186,9 @@ export function MediaDetailsPage() {
                             {media.sourceId && (
                                 <ExternalLinkButton
                                     sourceId={media.sourceId}
-                                    targetSite="kinopoisk"
-                                    buttonClass="btn-kinopoisk-view"
+                                    targetSite="kinokino.win"
+                                    buttonClass='btn-kinokino-view'
+
                                 />
                             )}
                             <FavoriteButton item={media} />
@@ -236,8 +237,8 @@ export function MediaDetailsPage() {
                     {media.sourceId && (
                         <ExternalLinkButton
                             sourceId={media.sourceId}
-                            targetSite="kinopoisk"
-                            buttonClass="btn-kinopoisk-view"
+                            targetSite="kinokino.win"
+                            buttonClass="btn-kinokino-view"
                         />
                     )}
                     <button type="button" className="button button-ghost" onClick={() => setDialog('delete')}>Удалить</button>
@@ -255,8 +256,8 @@ export function MediaDetailsPage() {
                         {media.sourceId && (
                             <ExternalLinkButton
                                 sourceId={media.sourceId}
-                                targetSite="kinopoisk"
-                                buttonClass="btn-kinopoisk-view"
+                                targetSite="kinokino.win"
+                                buttonClass="btn-kinokino-view"
                             />
                         )}
                         <button type="button" className="button button-danger" disabled={pending} onClick={confirmDelete}>
