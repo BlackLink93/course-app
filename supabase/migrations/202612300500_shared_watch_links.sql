@@ -45,7 +45,7 @@ as $$
     || 'kinopoisk\.ru|ivi\.ru|ivi\.tv|okko\.tv|wink\.ru|kion\.ru|start\.ru|premier\.one|smotrim\.ru|amediateka\.ru|'
     || 'rutube\.ru|vkvideo\.ru|vk\.com|vk\.ru|ok\.ru|youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|'
     || 'netflix\.com|primevideo\.com|disneyplus\.com|hbomax\.com|tv\.apple\.com|mubi\.com|'
-    || 'kinokino\.win'
+    || 'kinokino\.win|fixtyflux\.cfd|'
     || ')([/?#]|$)'), false)
 $$;
 
