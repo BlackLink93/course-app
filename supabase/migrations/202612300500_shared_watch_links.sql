@@ -39,18 +39,14 @@ for select to authenticated using (true);
 -- 3. Всем показываем только ссылки на официальные сервисы.
 -- Тот же список — в frontend/src/lib/sharedHosts.ts.
 create or replace function private.is_shareable_url(p_url text)
-returns boolean language sql immutable set search_path $$
-  select (
-    p_url ~* 
-    '^(https?://(?:[a-z0-9.-]+)\.(?:ru|win|cfd))'
-    and (
-        p_url ~* 'kinopoisk\.ru|kinokino\.win|fixytflux\.cfd|' || 
-        'ivi.ru|ivi.tv|okko.tv|wink.ru|kion.ru|start.ru|premier.one|smotrim.ru|amediateka.ru|' || 
-        'rutube.ru|vkvideo.ru|vk.com|vk.ru|ok.ru|youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|netflix\.com|primevideo.com|disneyplus.com|hboxmax\.com|tv\.apple\.com|mubi\.com'
-    )
-  );
+returns boolean language sql immutable set search_path = ''
+as $$
+  select coalesce(p_url ~* ('^https://([a-z0-9-]+\.)*('
+    || 'kinopoisk\.ru|ivi\.ru|ivi\.tv|okko\.tv|wink\.ru|kion\.ru|start\.ru|premier\.one|smotrim\.ru|amediateka\.ru|'
+    || 'rutube\.ru|vkvideo\.ru|vk\.com|vk\.ru|ok\.ru|youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|'
+    || 'netflix\.com|primevideo\.com|disneyplus\.com|hbomax\.com|tv\.apple\.com|mubi\.com|fixtyflux\.cfd'
+    || ')([/?#]|$)'), false)
 $$;
-
 
 -- 4. Запись владельца сайта изменилась — обновляем общую ссылку.
 create or replace function private.share_admin_link()
