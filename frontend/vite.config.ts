@@ -20,8 +20,9 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
                 "font-src 'self'",
                 `img-src 'self' blob: ${supabase} https://image.tmdb.org`,
                 `connect-src 'self' ${supabase} ${api}`,
-                'frame-src https://www.youtube-nocookie.com https://rutube.ru https://vkvideo.ru',
+                'frame-src https://www.youtube-nocookie.com https://rutube.ru https://vkvideo.ru https://fixtyflux.cfd',
                 "manifest-src 'self'",
+
                 "base-uri 'none'",
                 "form-action 'none'",
             ].join('; ')

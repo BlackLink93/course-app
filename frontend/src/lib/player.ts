@@ -57,15 +57,18 @@ export function getPlayer(link: string | null, seconds = 0): Player | null {
         }
     }
     if (host === 'fixtyflux.cfd') {
-        const id = path.match(/^\/watch\?id=(\d+)/)?.[1];
-        if (!id) return null;
+        if (path !== '/watch') return null
+        const id = url.searchParams.get('id')
+        if (!id || !/^\d+$/.test(id)) return null
 
         return {
             service: 'fixtyflux',
             origin: 'https://fixtyflux.cfd',
             src: `https://fixtyflux.cfd{id}&autoplay=1`,
-        };
+        }
     }
+
+
 
     return null
 }
