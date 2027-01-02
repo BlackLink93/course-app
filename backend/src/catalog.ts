@@ -218,7 +218,8 @@ export async function getCatalogDetails(kind: Kind, id: number): Promise<Catalog
         kind,
         id,
         details.title || details.originalTitle,
-        details.year ?? undefined
+        details.year ?? undefined,
+        details.originalTitle
     ).catch(() => null)
     return { ...details, kinopoiskId }
 }

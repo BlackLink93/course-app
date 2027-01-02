@@ -27,60 +27,77 @@ export function pickKinopoiskId(claims: Claim[]): string | null {
         typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value)) ?? null
 }
 
-async function searchKinopoiskApi(title: string, year?: number): Promise<string | null> {
+async function searchKinopoiskApi(titles: string[], year?: number): Promise<string | null> {
     const apiKey = process.env.KINOPOISK_API_KEY
-    if (!apiKey || !title.trim()) return null
+    if (!apiKey) return null
 
-    try {
-        const query = new URLSearchParams({ keyword: title.trim() })
-        const url = 'https://kinopoiskapiunofficial.tech' + '/api/v2.1/films/search-by-keyword?' + query.toString()
-        const response = await fetchWithTimeout(url, {
-            headers: {
-                'X-API-KEY': apiKey,
-                'Accept': 'application/json',
-            },
-            signal: AbortSignal.timeout(5000),
-        })
-        if (!response.ok) return null
+    for (const rawTitle of titles) {
+        const title = rawTitle.trim()
+        if (!title) continue
 
-        const data = await response.json() as {
-            films?: { filmId?: number; year?: string }[]
+        try {
+            const query = new URLSearchParams({ keyword: title })
+            const url = 'https://kinopoiskapiunofficial.tech' + '/api/v2.1/films/search-by-keyword?' + query.toString()
+            const response = await fetchWithTimeout(url, {
+                headers: {
+                    'X-API-KEY': apiKey,
+                    'Accept': 'application/json',
+                },
+                signal: AbortSignal.timeout(12000), // увеличили с 5 до 12 секунд
+            })
+            if (!response.ok) continue
+
+            const data = await response.json() as {
+                films?: { filmId?: number; year?: string }[]
+            }
+            const films = data.films ?? []
+            if (films.length === 0) continue
+
+            const matched = year
+                ? films.find((f) => Math.abs(Number(f.year) - year) <= 1) ?? films[0]
+                : films[0]
+
+            if (matched?.filmId) {
+                return String(matched.filmId)
+            }
+        } catch {
+            // Если первый вариант завис или упал — пробуем следующее название
         }
-        const films = data.films ?? []
-        if (films.length === 0) return null
-
-        const matched = year
-            ? films.find((f) => Math.abs(Number(f.year) - year) <= 1) ?? films[0]
-            : films[0]
-
-        return matched?.filmId ? String(matched.filmId) : null
-    } catch {
-        return null
     }
+
+    return null
 }
 
 export async function findKinopoiskId(
     kind: 'movie' | 'series',
     tmdbId: number,
     title?: string,
-    year?: number
+    year?: number,
+    originalTitle?: string
 ): Promise<string | null> {
     return cached(`kinopoisk:${kind}:${tmdbId}`, ttlMs, async () => {
-        const property = kind === 'movie' ? 'P4947' : 'P4983'
-        const { query } = await wikidata<{ query?: { search?: { title: string }[] } }>({
-            action: 'query', list: 'search', srlimit: '1', srsearch: `haswbstatement:${property}=${tmdbId}`,
-        })
-        const entity = query?.search?.[0]?.title
-        if (entity && /^Q\d+$/.test(entity)) {
-            const { claims } = await wikidata<{ claims?: { P2603?: Claim[] } }>({
-                action: 'wbgetclaims', entity, property: 'P2603',
+        // 1. Пробуем Wikidata (в try/catch, чтобы её сбой не ломал второй шаг!)
+        try {
+            const property = kind === 'movie' ? 'P4947' : 'P4983'
+            const { query } = await wikidata<{ query?: { search?: { title: string }[] } }>({
+                action: 'query', list: 'search', srlimit: '1', srsearch: `haswbstatement:${property}=${tmdbId}`,
             })
-            const wikiId = pickKinopoiskId(claims?.P2603 ?? [])
-            if (wikiId) return wikiId
+            const entity = query?.search?.[0]?.title
+            if (entity && /^Q\d+$/.test(entity)) {
+                const { claims } = await wikidata<{ claims?: { P2603?: Claim[] } }>({
+                    action: 'wbgetclaims', entity, property: 'P2603',
+                })
+                const wikiId = pickKinopoiskId(claims?.P2603 ?? [])
+                if (wikiId) return wikiId
+            }
+        } catch {
+            // Wikidata не ответила вовремя — спокойно идём дальше в API Кинопоиска
         }
 
-        if (title) {
-            return await searchKinopoiskApi(title, year)
+        // 2. Ищем в API Кинопоиска сначала по русскому названию, затем по оригинальному
+        const candidates = [title ?? '', originalTitle ?? ''].filter(Boolean)
+        if (candidates.length > 0) {
+            return await searchKinopoiskApi(candidates, year)
         }
 
         return null
