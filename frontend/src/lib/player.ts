@@ -65,9 +65,10 @@ export function getPlayer(link: string | null, seconds = 0): Player | null {
         return {
             service: 'fixtyflux',
             origin: 'https://fixtyflux.cfd',
-            src: `https://fixtyflux.cfd{query}`,
+            src: 'https://fixtyflux.cfd' + path + '?' + query.toString(),
         }
     }
+
 
 
 
