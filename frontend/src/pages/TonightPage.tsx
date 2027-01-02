@@ -5,7 +5,7 @@ import { Poster } from '../components/Poster'
 import { useSlow } from '../hooks/useSlow'
 import { plannedDraft } from '../lib/draft'
 import {
-    countries, defaultFilters, fames, loadFilters, loadShown, ratings, rememberShown, saveFilters, times, years,
+    countries, defaultFilters, fames, formatVotes, loadFilters, loadShown, ratings, rememberShown, saveFilters, times, years,
 } from '../lib/tonight'
 import type { TonightFilters } from '../lib/tonight'
 import { errorText, formatMinutes, kindLabels, plural } from '../lib/text'
@@ -388,7 +388,8 @@ export function TonightPage() {
                             <h2>{choice.title}</h2>
                             <p>
                                 {[kindLabels[choice.kind], choice.year, choice.found?.countries.join(', '), choice.genreName, choice.runtime && formatMinutes(choice.runtime),
-                                    choice.tmdbRating ? `★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
+                                    choice.tmdbRating ? `★\u00a0${choice.tmdbRating}` : null,
+                                    choice.found?.votes ? formatVotes(choice.found.votes) : null].filter(Boolean).join(' · ')}
                             </p>
                             {choice.found && choice.description && <p className="tonight-about">{choice.description}</p>}
                             <div className="actions">

@@ -91,17 +91,22 @@ test('случайный выбор передаёт фильтры', async (t) 
 
 test('случайный выбор не советует неизвестное, концерты и ещё не вышедшее', async (t) => {
     clearCache()
-    const known = { ...film, votes: { kp: 60_000 } }
+    const known = { ...film, votes: { kp: 160_000, imdb: 20_000 } }
     t.mock.method(globalThis, 'fetch', async () => Response.json({
         docs: [
             known,
             { ...known, id: 2, votes: { kp: 900 } },
             { ...known, id: 3, votes: undefined },
+            { ...known, id: 5, votes: { kp: 160_000, imdb: 300 } },
+            { ...known, id: 6, movieLength: 10 },
             { ...known, id: 4, genres: [{ name: 'концерт' }] },
         ],
         pages: 1,
     }))
     assert.deepEqual((await pickRandomItems(anyFilm)).map(({ id }) => id), [film.id])
+    // Выбрали страну — мировая известность уже не нужна.
+    const local = await pickRandomItems({ ...anyFilm, country: 'russia' })
+    assert.deepEqual(local.map(({ id }) => id).sort((a, b) => a - b), [5, film.id])
     assert.deepEqual(await pickRandomItems({ ...anyFilm, from: 2999 }), [])
 })
 
@@ -113,7 +118,7 @@ test('случайный выбор не просит больше десяти 
         const page = Number(new URL(input).searchParams.get('page'))
         pages.push(page)
         if (page > 1) return Response.json({}, { status: 403 })
-        return Response.json({ docs: [{ ...film, votes: { kp: 60_000 } }], pages: 40 })
+        return Response.json({ docs: [{ ...film, votes: { kp: 160_000, imdb: 20_000 } }], pages: 40 })
     })
     assert.equal((await pickRandomItems(anyFilm)).length, 1)
     assert.deepEqual(pages, [1, 10])

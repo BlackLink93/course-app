@@ -48,6 +48,7 @@ export type RandomItem = CatalogItem & {
     genres: string[]
     countries: string[]
     runtime: number | null
+    votes: number
     description: string
 }
 

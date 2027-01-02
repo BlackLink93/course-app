@@ -6,7 +6,7 @@ import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
 import { episodesPatch, getWatched, withEpisodes, withProgress } from './episodes'
 import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
-import { checkFilters, defaultFilters } from './tonight'
+import { checkFilters, defaultFilters, formatVotes } from './tonight'
 import { formatMinutes, getProgress, plural } from './text'
 import { elapsedMinutes, estimateWatchedMinute } from './watchSession'
 import { isShareableUrl } from './sharedHosts'
@@ -252,6 +252,11 @@ describe('плеер на сайте', () => {
 })
 
 describe('tonight filters', () => {
+    it('formats the number of votes', () => {
+        expect(formatVotes(412_300)).toBe('412 тыс. оценок')
+        expect(formatVotes(1_234_567)).toBe('1,2 млн оценок')
+    })
+
     it('keeps valid saved filters and resets unknown ones', () => {
         expect(checkFilters(null, ['comedy'])).toEqual(defaultFilters)
         const saved = { ...defaultFilters, genre: 'comedy', country: 'korea', rating: 8 }

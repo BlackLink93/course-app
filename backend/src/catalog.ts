@@ -1,7 +1,7 @@
 import { fetchWithTimeout } from './auth.js'
 import { cached } from './cache.js'
 import { kinopoiskApiUrl, tmdbApiUrl, tmdbToken } from './config.js'
-import { countryGroups, fameVotes } from './randomFilter.js'
+import { countryGroups, fameVotes, minImdbVotes } from './randomFilter.js'
 import type { RandomFilter } from './randomFilter.js'
 import { HttpError, isPosterPath } from './validation.js'
 
@@ -43,7 +43,7 @@ type KpDoc = {
     seriesLength?: number | null
     poster?: { url?: string | null; previewUrl?: string | null } | null
     rating?: { kp?: number | null; imdb?: number | null } | null
-    votes?: { kp?: number | null } | null
+    votes?: { kp?: number | null; imdb?: number | null } | null
     countries?: { name?: string }[]
     genres?: { name?: string }[]
     persons?: { name?: string | null; enName?: string | null; enProfession?: string }[]
@@ -158,11 +158,15 @@ export type RandomItem = CatalogItem & {
     genres: string[]
     countries: string[]
     runtime: number | null
+    votes: number
     description: string
 }
 
 // Концерты, шоу и трансляции на вечер кино не предлагаем.
 const notCinema = ['концерт', 'церемония', 'реальное тв', 'ток-шоу', 'новости', 'игра', 'короткометражка']
+
+// Мультфильм на десять минут — не кино на вечер, если только не просили покороче.
+const minMovieMinutes = 40
 
 const randomTtlMs = 12 * 60 * 60 * 1000
 const randomPageSize = 250
@@ -187,6 +191,7 @@ function toRandomItem(doc: KpDoc): RandomItem {
         genres: mapGenres(doc.genres),
         countries: (doc.countries ?? []).map(({ name }) => name ?? '').filter(Boolean).slice(0, 3),
         runtime: runtime && runtime > 0 && runtime <= 1000 ? runtime : null,
+        votes: doc.votes?.kp ?? 0,
         description: shorten(doc.description || doc.shortDescription || '', 300),
     }
 }
@@ -217,12 +222,16 @@ export async function pickRandomItems(filter: RandomFilter): Promise<RandomItem[
     if (country) params['countries.name'] = [...countryGroups[country]]
     if (minutes) params[kind === 'series' ? 'seriesLength' : 'movieLength'] = `1-${minutes}`
 
+    const needWorldFame = (fame === 'hits' || fame === 'known') && (!country || country === 'foreign')
     const loadPage = (page: number) => cached(`kp:random:${JSON.stringify(filter)}:${page}`, randomTtlMs, async () => {
         const data = await kpRequest<{ docs?: KpDoc[]; pages?: number }>('/v1.4/movie', { ...params, page: String(page) })
         const items = (data.docs ?? [])
             .filter((doc) => {
                 const votes = doc.votes?.kp ?? 0
-                return votes >= minVotes && votes <= maxVotes &&
+                const tooShort = doc.movieLength && doc.movieLength < minMovieMinutes && detectKind(doc) === 'movie' &&
+                    !(minutes && minutes <= 45)
+                return votes >= minVotes && votes <= maxVotes && !tooShort &&
+                    (!needWorldFame || (doc.votes?.imdb ?? 0) >= minImdbVotes) &&
                     !(doc.genres ?? []).some(({ name }) => notCinema.includes((name ?? '').toLowerCase()))
             })
             .map(toRandomItem)

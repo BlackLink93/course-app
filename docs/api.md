@@ -143,15 +143,15 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 Все параметры необязательные:
 
 - `kind` — `movie` или `series`; `genre` — жанр, например `comedy`; `minutes` — длительность не больше;
-- `fame` — известность по числу оценок: `hits` (от 250 000), `known` (от 50 000, по умолчанию),
-  `any` (от 5 000), `rare` (от 2 000 до 30 000);
+- `fame` — известность по числу оценок: `hits` (от 250 000), `known` (от 100 000, по умолчанию),
+  `any` (от 5 000), `rare` (от 2 000 до 30 000). Для `hits` и `known` без страны нужно ещё от 3 000 оценок IMDb;
 - `country` — `foreign`, `usa`, `russia`, `ussr`, `europe`, `japan`, `korea`, `china`, `india`, `turkey`;
 - `from` и `to` — годы выхода; `rating` — оценка не ниже, от 1 до 9, по умолчанию 7.
 
 Пустой список — по фильтрам ничего нет. Ответ Кинопоиска хранится в памяти сервера 12 часов.
 
 ```
-200 { "data": [ { "id": 1, "kind": "movie", "title": "...", "year": 2001, "genres": ["comedy"], "countries": ["США"], "runtime": 100, "description": "..." } ] }
+200 { "data": [ { "id": 1, "kind": "movie", "title": "...", "year": 2001, "genres": ["comedy"], "countries": ["США"], "runtime": 100, "votes": 412000, "description": "..." } ] }
 400 { "error": { "code": "VALIDATION_ERROR", "message": "Проверьте фильтры" } }
 ```
 

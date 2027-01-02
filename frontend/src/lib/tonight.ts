@@ -80,6 +80,12 @@ export function checkFilters(value: unknown, genreIds: string[]): TonightFilters
 export const loadFilters = (genreIds: string[]) => checkFilters(read(filtersKey), genreIds)
 export const saveFilters = (filters: TonightFilters) => write(filtersKey, filters)
 
+// 1 234 567 → «1,2 млн оценок», 412 300 → «412 тыс. оценок».
+export function formatVotes(votes: number): string {
+    const [value, unit] = votes >= 1_000_000 ? [Math.round(votes / 100_000) / 10, 'млн'] : [Math.round(votes / 1000), 'тыс.']
+    return `${value.toLocaleString('ru-RU')} ${unit} оценок`
+}
+
 // Что уже показывали: такие фильмы предлагаем, только когда новые кончились.
 export function loadShown(): Set<string> {
     const saved = read(shownKey)
