@@ -4,7 +4,7 @@ import { kinopoiskUrl } from '../lib/kinopoisk'
 import { getPlayer, openPlayer } from '../lib/player'
 import { startWatchSession } from '../lib/watchSession'
 import { setWatchService, useWatchService, watchServices } from '../lib/watchService'
-import { isSafeUrl } from '../lib/watchUrl'
+import { isSafeUrl, resolveWatchUrl } from '../lib/watchUrl'
 import { sharedKey } from '../services/sharedLinks'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
@@ -34,7 +34,9 @@ export function WatchLink({ item, className }: LinkProps) {
     const { sharedLinks } = useStore()
     const own = isSafeUrl(item.watchUrl) ? item.watchUrl : null
     const shared = sharedLinks[sharedKey(item)] ?? null
-    const link = own ?? (isSafeUrl(shared) ? shared : null)
+    const auto = resolveWatchUrl(item)
+    const link = own ?? (isSafeUrl(shared) ? shared : auto)
+
     const label = <><Icon name="play" size={18} /> Смотреть</>
 
     if (link && getPlayer(link)) {

@@ -11,3 +11,22 @@ export function isSafeUrl(link: string | null): link is string {
     const { protocol, username } = new URL(link)
     return protocol === 'https:' && username === ''
 }
+
+// Возвращает сохранённую ссылку или автоматически собирает её на fixtyflux по ID Кинопоиска (sourceId).
+export function resolveWatchUrl(media: {
+    watchUrl?: string | null
+    sourceId?: string | number | null
+}): string | null {
+    if (media.watchUrl && isSafeUrl(media.watchUrl)) {
+        return media.watchUrl
+    }
+
+    const id = media.sourceId != null ? String(media.sourceId).trim() : ''
+    if (/^\d+$/.test(id)) {
+        return 'https://fixtyflux.cfd' + '/watch?id=' + id
+    }
+
+
+    return null
+}
+

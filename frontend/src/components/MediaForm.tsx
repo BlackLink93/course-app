@@ -6,7 +6,7 @@ import { useSlow } from '../hooks/useSlow'
 import { extractKinopoiskId } from '../lib/kinopoisk'
 import { errorText, kindLabels, maxYear, minYear, statusLabels, today } from '../lib/text'
 import { isShareableUrl } from '../lib/sharedHosts'
-import { normalizeUrl } from '../lib/watchUrl'
+import { normalizeUrl, resolveWatchUrl } from '../lib/watchUrl'
 import { getCatalogDetails, tmdbImage } from '../services/catalog'
 import type { CatalogItem } from '../services/catalog'
 import { preparePoster } from '../services/posters'
@@ -136,6 +136,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 tmdbPoster: found.poster ?? current.tmdbPoster,
                 tmdbId: found.id,
                 sourceId: found.kinopoiskId,
+                watchUrl: resolveWatchUrl({ watchUrl: current.watchUrl, sourceId: found.kinopoiskId }),
                 tmdbRating: found.tmdbRating ?? current.tmdbRating,
                 director: current.director.trim() || found.director,
                 cast: current.cast.trim() || found.cast,
@@ -328,7 +329,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                                     <span>
                                         <b>{choice.title}</b>
                                         {[kindLabels[choice.kind], choice.year,
-                                            choice.tmdbRating ? `★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
+                                        choice.tmdbRating ? `★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
                                     </span>
                                 </button>
                             ))}
@@ -497,4 +498,5 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
             </div>
         </form>
     )
+
 }
