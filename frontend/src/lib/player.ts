@@ -65,9 +65,10 @@ export function getPlayer(link: string | null, seconds = 0): Player | null {
         return {
             service: 'fixtyflux',
             origin: apiBase,
-            src: `${apiBase}/api/embed/fixtyflux/${id}`,
+            src: `${apiBase}/api/embed/fixtyflux/${id}?id=${id}`,
         }
     }
+
 
 
 
