@@ -128,8 +128,12 @@ function PlayerDialog({ item, url, onClose, onWatched }: {
                 {/* Сервис видит только домен сайта, без адреса страницы. YouTube без него видео не включает. */}
                 <iframe key={player.src} ref={frame} src={player.src} title={`${item.title}: ${player.service}`}
                     allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen
-                    referrerPolicy="strict-origin-when-cross-origin" />
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    sandbox={player.service === 'fixtyflux'
+                        ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
+                        : undefined} />
             </div>
+
             <p className="hint" role="status">
                 {saved !== null ? `Сохранено: ${formatMinutes(saved)}.`
                     : start > 0 ? `Продолжаем с ${formatMinutes(start)}.` : 'Минута сохранится сама.'}
