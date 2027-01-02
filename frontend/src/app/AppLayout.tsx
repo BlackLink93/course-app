@@ -8,6 +8,7 @@ import type { IconName } from '../components/Icon'
 import { LoadGate } from '../components/LoadGate'
 import { PlayerHost } from '../components/PlayerDialog'
 import { ReturnWatchDialog } from '../components/ReturnWatchDialog'
+import { UpdateBar } from '../components/UpdateBar'
 import { useTheme } from '../hooks/useTheme'
 import { supabase } from '../lib/supabase'
 import { useStore } from '../store/context'
@@ -113,12 +114,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
                         Выйти
                     </button>
                 </div>
+                <UpdateBar />
             </header>
             <main id="main" tabIndex={-1}><LoadGate>{children}</LoadGate></main>
             <footer className="footer">
                 <div className="container">
                     <p className="logo">КиноВечер</p>
-                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы, подборку — ещё и те, кому вы дали ссылку, а общий список — его участники. Ссылку на фильм с официального сервиса видит владелец сайта, чтобы сделать её общей.</p>
+                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы, подборку — ещё и те, кому вы дали ссылку, а общий список — его участники. Ссылки на фильмы, которые добавил владелец сайта, видят все пользователи.</p>
                 </div>
             </footer>
             {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}

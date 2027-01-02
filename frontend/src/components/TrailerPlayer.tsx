@@ -39,10 +39,12 @@ export function TrailerPlayer({ item, onClose }: { item: MediaItem; onClose: () 
         let ready = false
         function onMessage(event: MessageEvent) {
             if (event.origin !== youtube || event.source !== frame.current?.contentWindow) return
-            let message: { event?: string } | null
+            let message: { event?: string; info?: { videoData?: { isPlayable?: boolean } } | number | null } | null
             try { message = JSON.parse(String(event.data)) as typeof message } catch { return }
             if (message?.event === 'onReady') ready = true
-            if (message?.event === 'onError') {
+            // Ошибка могла случиться раньше подписки, тогда о ней говорит isPlayable.
+            const info = typeof message?.info === 'object' ? message.info : null
+            if (message?.event === 'onError' || info?.videoData?.isPlayable === false) {
                 window.removeEventListener('message', onMessage)
                 setIndex((current) => current + 1)
             }
@@ -77,6 +79,11 @@ export function TrailerPlayer({ item, onClose }: { item: MediaItem; onClose: () 
                             <button type="button" className="button button-glass" onClick={() => setIndex(index + 1)}>
                                 Другой трейлер
                             </button>
+                        )}
+                        {trailer && (
+                            <a href={search} target="_blank" rel="noopener noreferrer" className="button button-glass">
+                                Искать на YouTube
+                            </a>
                         )}
                         <button type="button" className="button button-glass" onClick={onClose}>Закрыть</button>
                     </div>
