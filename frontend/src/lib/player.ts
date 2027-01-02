@@ -61,12 +61,14 @@ export function getPlayer(link: string | null, seconds = 0): Player | null {
         const id = url.searchParams.get('id')
         if (!id || !/^\d+$/.test(id)) return null
 
+        const query = new URLSearchParams({ id, autoplay: '1' })
         return {
             service: 'fixtyflux',
             origin: 'https://fixtyflux.cfd',
-            src: `https://fixtyflux.cfd{id}&autoplay=1`,
+            src: `https://fixtyflux.cfd{query}`,
         }
     }
+
 
 
 
