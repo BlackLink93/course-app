@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Icon } from '../components/Icon'
 import { Poster } from '../components/Poster'
+import { TrailerPlayer } from '../components/TrailerPlayer'
 import { useSlow } from '../hooks/useSlow'
 import { plannedDraft } from '../lib/draft'
 import {
@@ -71,6 +72,7 @@ export function TonightPage() {
     const [collectionId, setCollectionId] = useState('')
     const [choice, setChoice] = useState<Option | null>(null)
     const [tournament, setTournament] = useState<TournamentState | null>(null)
+    const [trailerFor, setTrailerFor] = useState<Option | null>(null)
     const [pending, setPending] = useState(false)
     const [searching, setSearching] = useState(false)
     const [emptyText, setEmptyText] = useState('')
@@ -395,6 +397,9 @@ export function TonightPage() {
                             <div className="actions">
                                 <button type="button" className="button button-light" disabled={pending}
                                     onClick={() => void start(choice)}>Смотрим</button>
+                                <button type="button" className="button button-glass" onClick={() => setTrailerFor(choice)}>
+                                    <Icon name="film" size={18} /> Трейлер
+                                </button>
                                 {choice.found && (
                                     <button type="button" className="button button-glass"
                                         disabled={pending || items.some((item) => item.kind === choice.kind && item.tmdbId === choice.found?.id)}
@@ -416,6 +421,10 @@ export function TonightPage() {
                     )}
                 </div>
             </div>
+            {trailerFor && (
+                <TrailerPlayer key={trailerFor.key} title={trailerFor.title} year={trailerFor.year} kind={trailerFor.kind}
+                    mediaId={trailerFor.item?.id} kpId={trailerFor.found?.id} onClose={() => setTrailerFor(null)} />
+            )}
         </section>
     )
 }

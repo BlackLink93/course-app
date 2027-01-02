@@ -557,14 +557,10 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; bac
 .details-progress .progress { background: rgb(255 255 255 / 20%); }
 .hero .button-outline { border-color: rgb(255 255 255 / 55%); color: #fff; }
 .hero .button-outline:hover:not(:disabled) { background: rgb(255 255 255 / 16%); color: #fff; }
-.trailer { padding-block: 8px 48px; background: radial-gradient(ellipse at 50% 100%, #6b1524, #1a0c11 70%); color: #fff; }
-.trailer .container { max-width: 1040px; }
-.trailer-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-block: 20px; }
-.trailer-head span { margin-left: 12px; color: #d9c3c8; font-size: 14px; font-weight: 400; }
 .trailer-screen { padding: 10px; border-radius: 14px; background: #0d0608; box-shadow: 0 0 0 1px #ffd9a0, 0 0 70px rgb(255 217 160 / 28%); }
 .trailer-screen iframe, .trailer-screen video, .trailer-message { display: grid; width: 100%; min-height: 200px; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; background: #000; }
 .trailer-screen video { display: block; object-fit: contain; }
-.trailer-message { align-content: center; justify-items: center; gap: 18px; padding: 20px; text-align: center; }
+.trailer-message { color: #fff; align-content: center; justify-items: center; gap: 18px; padding: 20px; text-align: center; }
 .details-notes { display: grid; max-width: 1120px; gap: 28px; }
 .details-notes h2 { margin-bottom: 8px; }
 .details-notes p { max-width: 70ch; white-space: pre-line; }
@@ -586,8 +582,8 @@ main:has(.hero-tall) { display: grid; padding-bottom: 0; }
     clip-path: polygon(46% 0, 54% 0, 92% 100%, 8% 100%);
     content: '';
 }
-.tonight-choice { display: grid; width: 280px; justify-items: center; gap: 10px; text-align: center; animation: reveal .5s cubic-bezier(.2, .8, .3, 1.1); }
-.tonight-choice .poster { width: 100%; box-shadow: 0 20px 60px rgb(0 0 0 / 60%); }
+.tonight-choice { display: grid; width: min(100%, 340px); justify-items: center; gap: 10px; text-align: center; animation: reveal .5s cubic-bezier(.2, .8, .3, 1.1); }
+.tonight-choice .poster { width: 280px; box-shadow: 0 20px 60px rgb(0 0 0 / 60%); }
 .tonight-choice .actions { position: relative; justify-content: center; }
 .tonight-about { max-width: 340px; font-size: 14px; }
 .tonight-choice h2, .tonight-choice p, .tonight-choice .button { position: relative; }
@@ -652,7 +648,8 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
     .dialog-wide .trailer-screen { padding: 4px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-    .dialog-wide { width: min(100% - 12px, (100vh - 76px) * 1.78 + 32px); min-width: 0; max-height: calc(100% - 8px); }
+    /* svh — высота вместе с панелями браузера на телефоне. */
+    .dialog-wide { width: min(100% - 12px, (100svh - 76px) * 1.78 + 32px); min-width: 0; max-height: calc(100svh - 8px); }
     .dialog-wide h2 { overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
     .dialog-wide .dialog-body { gap: 8px; padding-block: 8px; }
     .dialog-close { top: 0; height: 40px; }
@@ -748,7 +745,9 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
     .details-poster { width: 190px; }
     .tonight { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 28px; }
     .tonight-screen { min-height: 0; padding-top: 24px; }
-    .tonight-choice, .ticket { width: 220px; }
+    .tonight-choice .poster, .ticket { width: 220px; }
+    .tonight-choice .actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tonight-choice .button { padding-inline: 8px; }
     .tonight-next { display: inline-flex; }
     .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 22px; }
     .bars li { grid-template-columns: 122px minmax(0, 1fr) 64px; gap: 8px; font-size: 14px; }
@@ -757,6 +756,15 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
 
     .auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: 230px auto; }
     .auth-wall p { padding: 20px 24px; font-size: 26px; }
+}
+
+/* Повёрнутый телефон: шапка уезжает вместе со страницей, нижнее меню ниже */
+@media (max-width: 920px) and (max-height: 500px) and (orientation: landscape) {
+    .app { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+    .header { position: static; }
+    .header nav { z-index: 10; }
+    .header nav a { height: 40px; flex-direction: row; }
+    .toasts { bottom: calc(48px + env(safe-area-inset-bottom)); }
 }
 
 /* Шесть пунктов меню на узком телефоне */

@@ -117,6 +117,10 @@ export function getTrailer(id: string): Promise<TrailerChoice | null> {
     return apiFetch(`/api/media/${id}/trailer`)
 }
 
+export function getCatalogTrailer(kind: MediaKind, id: number): Promise<TrailerChoice | null> {
+    return apiFetch(`/api/catalog/${kind}/${id}/trailer`)
+}
+
 export function getRecommendations(id: string): Promise<CatalogItem[]> {
     return apiFetch(`/api/media/${id}/recommendations`)
 }

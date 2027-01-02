@@ -133,12 +133,12 @@ export async function fillPosters(supabase: SupabaseClient, ids: string[]) {
 export async function loadTrailer(supabase: SupabaseClient, id: string) {
     const { data, error } = await supabase
         .from('media_entries')
-        .select('title, release_year, kind, original_title')
+        .select('title, release_year, kind, original_title, tmdb_id')
         .eq('id', id)
         .maybeSingle()
     if (error) throw new Error(`Не удалось прочитать запись: ${error.message}`)
     if (!data) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
-    return findTrailer(data.title, data.release_year, data.kind, data.original_title)
+    return findTrailer(data.title, data.release_year, data.kind, data.original_title, data.tmdb_id)
 }
 
 // Запоминает номер фильма в TMDB, чтобы в следующий раз не искать его по названию.

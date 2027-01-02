@@ -7,7 +7,7 @@ process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.KINOPOISK_API_KEY = 'secret'
 process.env.TMDB_TOKEN = 'tmdb'
 const {
-    findPoster, findRecommendations, findTrailer, getCatalogDetails,
+    findCatalogTrailer, findPoster, findRecommendations, findTrailer, getCatalogDetails,
     getSeasonEpisodes, getSeriesReleases, pickMatch, pickRandomItems, pickTrailers, searchCatalog, shorten,
 } = await import('./catalog.js')
 const { clearCache } = await import('./cache.js')
@@ -147,9 +147,28 @@ test('трейлер: сначала русский, чужие площадки
     const video = (key: string, type: string, iso_639_1: string, site = 'YouTube') => ({ key, type, iso_639_1, site })
     assert.equal(pickTrailers([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en'),
         video('trailer-ru', 'Trailer', 'ru')])?.key, 'trailer-ru')
-    assert.equal(pickTrailers([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en')])?.key, 'trailer-en')
+    assert.equal(pickTrailers([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en')])?.key, 'teaser-ru1')
     assert.equal(pickTrailers([video('123456789', 'Trailer', 'ru', 'Vimeo'), video('a/../b?x=1', 'Trailer', 'ru'),
         video('featurette', 'Featurette', 'ru')]), null)
+})
+
+test('трейлер: русская озвучка раньше субтитров, Кинопоиск дополняет TMDB', async (t) => {
+    clearCache()
+    t.mock.method(globalThis, 'fetch', async (input: string) => {
+        const { pathname } = new URL(input)
+        if (pathname === '/v1.4/movie/42664') return Response.json({ ...film, videos: { trailers: [
+            { url: 'https://www.youtube.com/embed/dubbed-one', name: 'Трейлер (дублированный)' },
+            { url: 'https://evil.example/embed/foreign-one', name: 'Трейлер (дублированный)' },
+            { url: 'https://youtu.be/subtitles', name: 'Трейлер' },
+        ] } })
+        if (pathname === '/3/search/movie') return Response.json({ results: [{ id: 5, title: film.name, release_date: '1973-01-01' }] })
+        return Response.json({ results: [
+            { key: 'original-1', site: 'YouTube', type: 'Trailer', iso_639_1: 'en', official: true },
+            { key: 'subtitles', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru', name: 'Трейлер (русские субтитры)' },
+        ] })
+    })
+    const found = await findCatalogTrailer('movie', 42664)
+    assert.deepEqual([found?.key, ...(found?.spare ?? []).map(({ key }) => key)], ['dubbed-one', 'subtitles', 'original-1'])
 })
 
 test('трейлер: ищем в TMDB по названию и году, запасные идут следом', async (t) => {

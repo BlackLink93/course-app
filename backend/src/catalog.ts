@@ -49,6 +49,7 @@ type KpDoc = {
     persons?: { name?: string | null; enName?: string | null; enProfession?: string }[]
     seasonsInfo?: { number?: number; episodesCount?: number }[]
     similarMovies?: KpDoc[]
+    videos?: { trailers?: { url?: string | null; name?: string | null }[] | null } | null
 }
 
 const kpGenres: Record<string, string> = {
@@ -107,6 +108,11 @@ async function kpRequest<T>(path: string, params: Record<string, string | string
         throw new HttpError(503, 'CATALOG_UNAVAILABLE', 'Кинопоиск временно недоступен')
     }
     return await response.json() as T
+}
+
+// Полная карточка фильма. Одна на подробности, похожие и трейлеры: бережём дневной предел.
+function loadDoc(id: number): Promise<KpDoc> {
+    return cached(`kp:doc:${id}`, detailsTtlMs, () => kpRequest<KpDoc>(`/v1.4/movie/${id}`))
 }
 
 function detectKind(doc: KpDoc): Kind {
@@ -274,7 +280,7 @@ function joinNames(names: (string | null | undefined)[], limit: number, maxLengt
 
 export async function getCatalogDetails(kind: Kind, id: number): Promise<CatalogDetails> {
     return cached(`kp:details:${kind}:${id}`, detailsTtlMs, async () => {
-        const doc = await kpRequest<KpDoc>(`/v1.4/movie/${id}`)
+        const doc = await loadDoc(id)
         const base = toItem(doc)
         const mapped = mapGenres(doc.genres)
         const runtime = base.kind === 'movie' ? doc.movieLength : (doc.seriesLength ?? doc.movieLength)
@@ -338,8 +344,8 @@ export async function findPoster(title: string, year: number, kind: Kind): Promi
     return match?.poster ?? null
 }
 
-// Трейлеры берём из TMDB: Кинопоиск ссылок на них не отдаёт.
-type TmdbVideo = { key: string; site: string; type: string; iso_639_1?: string | null; official?: boolean }
+// Трейлеры собираем из TMDB и Кинопоиска.
+type TmdbVideo = { key: string; site: string; type: string; iso_639_1?: string | null; official?: boolean; name?: string | null }
 type TmdbMovie = {
     id: number
     title?: string
@@ -356,17 +362,36 @@ export type TrailerChoice = Trailer & { spare: Trailer[] }
 
 const maxTrailers = 6
 
-// Сначала русские трейлеры, потом на языке оригинала, потом тизеры.
+// Сначала русская озвучка, потом русские субтитры, потом язык оригинала. Трейлер важнее тизера.
 export function pickTrailers(videos: TmdbVideo[]): TrailerChoice | null {
     const score = (video: TmdbVideo) =>
-        (video.type === 'Trailer' ? 4 : 0) + (video.iso_639_1 === 'ru' ? 2 : 0) + (video.official ? 1 : 0)
+        (video.iso_639_1 === 'ru' ? (/субтитр|subtitle/i.test(video.name ?? '') ? 4 : 8) : 0) +
+        (video.type === 'Trailer' ? 2 : 0) + (video.official ? 1 : 0)
+    const known = new Set<string>()
     const [first, ...spare] = videos
         .filter((video) => video.site === 'YouTube' && ['Trailer', 'Teaser'].includes(video.type) &&
             /^[A-Za-z0-9_-]{6,20}$/.test(video.key))
         .sort((a, b) => score(b) - score(a))
+        .filter(({ key }) => !known.has(key) && known.add(key))
         .slice(0, maxTrailers)
         .map((video) => ({ key: video.key, russian: video.iso_639_1 === 'ru' }))
     return first ? { ...first, spare } : null
+}
+
+// Трейлеры Кинопоиска: ссылка на YouTube и название вроде «Трейлер (дублированный)».
+async function loadKpVideos(kpId: number | null): Promise<TmdbVideo[]> {
+    if (!kpId) return []
+    const doc = await loadDoc(kpId).catch(() => null)
+    return (doc?.videos?.trailers ?? []).flatMap(({ url, name }) => {
+        const key = /^https:\/\/(?:www\.)?(?:youtube(?:-nocookie)?\.com\/(?:embed\/|v\/|watch\?v=)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/
+            .exec(url ?? '')?.[1]
+        if (!key) return []
+        const russian = /дублир|русск|озвуч|субтитр/i.test(name ?? '')
+        return [{
+            key, name, site: 'YouTube', type: /тизер|teaser/i.test(name ?? '') ? 'Teaser' : 'Trailer',
+            iso_639_1: russian ? 'ru' : null,
+        }]
+    })
 }
 
 async function tmdbRequest<T>(path: string, params: Record<string, string>): Promise<T> {
@@ -387,10 +412,8 @@ async function tmdbRequest<T>(path: string, params: Record<string, string>): Pro
 }
 
 // Номера Кинопоиска TMDB не знает, поэтому фильм ищем по названию и году.
-export async function findTrailer(
-    title: string, year: number, kind: Kind, originalTitle = '',
-): Promise<TrailerChoice | null> {
-    if (!tmdbToken) return null
+async function loadTmdbVideos(title: string, year: number, kind: Kind, originalTitle: string): Promise<TmdbVideo[]> {
+    if (!tmdbToken) return []
     const type = kind === 'movie' ? 'movie' : 'tv'
     return cached(`trailer:${type}:${year}:${normalize(title)}:${normalize(originalTitle)}`, detailsTtlMs, async () => {
         for (const query of new Set([title, originalTitle].filter(Boolean))) {
@@ -406,10 +429,29 @@ export async function findTrailer(
             if (!match) continue
             const videos = await tmdbRequest<{ results: TmdbVideo[] }>(`/${type}/${match.id}/videos`,
                 { include_video_language: 'ru,en,null' })
-            return pickTrailers(videos.results)
+            return videos.results
         }
-        return null
+        return []
     })
+}
+
+export async function findTrailer(
+    title: string, year: number, kind: Kind, originalTitle = '', kpId: number | null = null,
+): Promise<TrailerChoice | null> {
+    let failure: unknown
+    const [tmdb, kinopoisk] = await Promise.all([
+        loadTmdbVideos(title, year, kind, originalTitle).catch((error: unknown) => { failure = error; return [] }),
+        loadKpVideos(kpId),
+    ])
+    const found = pickTrailers([...tmdb, ...kinopoisk])
+    if (!found && failure) throw failure
+    return found
+}
+
+// Трейлер к фильму, которого в каталоге ещё нет.
+export async function findCatalogTrailer(kind: Kind, kpId: number): Promise<TrailerChoice | null> {
+    const { title, originalTitle, year } = toItem(await loadDoc(kpId))
+    return findTrailer(title, year ?? 0, kind, originalTitle, kpId)
 }
 
 export async function findRecommendations(
@@ -422,7 +464,7 @@ export async function findRecommendations(
         id = match.id
     }
     const items = await cached(`kp:recs:${id}`, detailsTtlMs, async () => {
-        const doc = await kpRequest<KpDoc>(`/v1.4/movie/${id}`)
+        const doc = await loadDoc(id)
         return (doc.similarMovies ?? [])
             .map(toItem)
             .filter((item) => item.title !== '' && item.id !== id)

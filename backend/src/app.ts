@@ -4,7 +4,7 @@ import cors from 'cors'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { requireUser } from './auth.js'
-import { findMatch, getCatalogDetails, getSeasonEpisodes, pickRandomItems, searchCatalog } from './catalog.js'
+import { findMatch, findCatalogTrailer, getCatalogDetails, getSeasonEpisodes, pickRandomItems, searchCatalog } from './catalog.js'
 import { frontendOrigin, tmdbToken } from './config.js'
 import {
     createUserClient, enrichMediaEntries, fillPosters, importMedia, insertMedia,
@@ -117,6 +117,15 @@ app.get('/api/catalog/:kind/:id', requireUser, userLimit, async (request, respon
         throw new HttpError(404, 'NOT_FOUND', 'Маршрут не найден')
     }
     response.status(200).json({ data: await getCatalogDetails(kind, Number(id)) })
+})
+
+// Трейлер к случайному фильму: в каталог его добавлять не нужно.
+app.get('/api/catalog/:kind/:id/trailer', requireUser, userLimit, async (request, response) => {
+    const { kind, id } = request.params
+    if ((kind !== 'movie' && kind !== 'series') || !/^\d{1,9}$/.test(String(id))) {
+        throw new HttpError(404, 'NOT_FOUND', 'Маршрут не найден')
+    }
+    response.status(200).json({ data: await findCatalogTrailer(kind, Number(id)) })
 })
 
 // Серии одного сезона: номера, названия и даты выхода.

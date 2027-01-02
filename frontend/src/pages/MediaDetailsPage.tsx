@@ -185,9 +185,8 @@ export function MediaDetailsPage() {
                                     </button>
                                 </>
                             )}
-                            <button type="button" className="button button-glass" aria-pressed={trailerOpen}
-                                onClick={() => setTrailerFor(trailerOpen ? '' : media.id)}>
-                                <Icon name="film" /> {trailerOpen ? 'Закрыть трейлер' : 'Трейлер'}
+                            <button type="button" className="button button-glass" onClick={() => setTrailerFor(media.id)}>
+                                <Icon name="film" /> Трейлер
                             </button>
                             <FavoriteButton item={media} />
                         </div>
@@ -196,7 +195,8 @@ export function MediaDetailsPage() {
             </section>
 
             {trailerOpen && (
-                <TrailerPlayer key={`trailer-${media.id}`} item={media} onClose={() => setTrailerFor('')} />
+                <TrailerPlayer key={`trailer-${media.id}`} title={media.title} year={media.year} kind={media.kind}
+                    mediaId={media.id} onClose={() => setTrailerFor('')} />
             )}
 
             <section className="container section details-notes">
