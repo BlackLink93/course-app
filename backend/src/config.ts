@@ -27,3 +27,7 @@ export const wikidataApiUrl = process.env.WIKIDATA_API_URL ?? 'https://www.wikid
 
 // Поиск фильмов: неофициальный API Кинопоиска.
 export const kinopoiskApiUrl = process.env.KINOPOISK_API_URL ?? 'https://api.kinopoisk.dev'
+
+// Ключ YouTube Data API. Необязательный: с ним русский трейлер ищем и на самом YouTube.
+export const youtubeApiKey = process.env.YOUTUBE_API_KEY?.trim() ?? ''
+export const youtubeApiUrl = process.env.YOUTUBE_API_URL ?? 'https://www.googleapis.com/youtube/v3'

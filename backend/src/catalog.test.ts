@@ -5,11 +5,13 @@ process.env.SUPABASE_URL ??= 'http://localhost'
 process.env.SUPABASE_PUBLISHABLE_KEY ??= 'test'
 process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.KINOPOISK_API_KEY = 'secret'
+process.env.YOUTUBE_API_KEY = 'youtube-key'
 process.env.TMDB_TOKEN = 'tmdb'
 const {
     findCatalogTrailer, findPoster, findRecommendations, findTrailer, getCatalogDetails,
     getSeasonEpisodes, getSeriesReleases, pickMatch, pickRandomItems, pickTrailers, searchCatalog, shorten,
 } = await import('./catalog.js')
+const { isRussianTrailer } = await import('./youtube.js')
 const { clearCache } = await import('./cache.js')
 const { findKinopoiskId, pickKinopoiskId } = await import('./kinopoisk.js')
 
@@ -197,6 +199,38 @@ test('трейлер: ищем в TMDB по названию и году, зап
     await findTrailer('Мстители: Финал', 2019, 'movie', 'Avengers: Endgame')
     assert.equal(calls.length, 3)
     assert.equal(await findTrailer('Мстители: Финал', 2019, 'movie'), null)
+})
+
+test('поиск на YouTube: чужие фильмы и обзоры отбрасываются', () => {
+    assert.ok(isRussianTrailer('Джуманджи (1995) - Русский трейлер', 'Джуманджи', 1995))
+    assert.ok(isRussianTrailer('Дело Коллини &quot;трейлер&quot;', 'Дело Коллини', 2019))
+    assert.ok(!isRussianTrailer('Джуманджи: Зов джунглей - трейлер 2017', 'Джуманджи', 1995))
+    assert.ok(!isRussianTrailer('Джуманджи трейлер', 'Джуманджи', 1995))
+    assert.ok(!isRussianTrailer('Дело Коллини 2019 обзор трейлера', 'Дело Коллини', 2019))
+    assert.ok(!isRussianTrailer('Дело Коллини 2019', 'Дело Коллини', 2019))
+})
+
+test('YouTube спрашиваем, только когда русского трейлера нет, ключ идёт заголовком', async (t) => {
+    clearCache()
+    const searches: URL[] = []
+    let language = 'en'
+    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+        const url = new URL(input)
+        if (url.hostname === 'www.googleapis.com') {
+            searches.push(url)
+            assert.equal(new Headers(init.headers).get('x-goog-api-key'), 'youtube-key')
+            return Response.json({ items: [{ id: { videoId: 'found-on-yt' }, snippet: { title: 'Дело Коллини (2019) трейлер' } }] })
+        }
+        if (url.pathname === '/3/search/movie') {
+            return Response.json({ results: [{ id: 9, title: url.searchParams.get('query'), release_date: '2019-01-01' }] })
+        }
+        return Response.json({ results: [{ key: 'from-tmdb', site: 'YouTube', type: 'Trailer', iso_639_1: language }] })
+    })
+    assert.equal((await findTrailer('Дело Коллини', 2019, 'movie'))?.key, 'found-on-yt')
+    assert.ok(!searches[0].href.includes('youtube-key'))
+    language = 'ru'
+    assert.equal((await findTrailer('Другой фильм', 2019, 'movie'))?.key, 'from-tmdb')
+    assert.equal(searches.length, 1)
 })
 
 test('номер на Кинопоиске: поиск по TMDB, кэш и негодные значения', async (t) => {

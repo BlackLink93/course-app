@@ -4,6 +4,7 @@ import { kinopoiskApiUrl, tmdbApiUrl, tmdbToken } from './config.js'
 import { countryGroups, fameVotes, minImdbVotes } from './randomFilter.js'
 import type { RandomFilter } from './randomFilter.js'
 import { HttpError, isPosterPath } from './validation.js'
+import { searchRussianTrailers } from './youtube.js'
 
 type Kind = 'movie' | 'series'
 
@@ -443,7 +444,18 @@ export async function findTrailer(
         loadTmdbVideos(title, year, kind, originalTitle).catch((error: unknown) => { failure = error; return [] }),
         loadKpVideos(kpId),
     ])
-    const found = pickTrailers([...tmdb, ...kinopoisk])
+    const videos = [...tmdb, ...kinopoisk]
+    let found = pickTrailers(videos)
+    // На YouTube ищем, только когда русского трейлера нигде нет: число поисков в день ограничено.
+    if (!found?.russian) {
+        const extra = await searchRussianTrailers(title, year).catch((error: unknown) => {
+            console.error(error instanceof Error ? error.message : 'YouTube не ответил')
+            return []
+        })
+        found = pickTrailers([...videos, ...extra.map(({ key, name }) => ({
+            key, name, site: 'YouTube', type: /тизер/i.test(name) ? 'Teaser' : 'Trailer', iso_639_1: 'ru',
+        }))])
+    }
     if (!found && failure) throw failure
     return found
 }
