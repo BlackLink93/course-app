@@ -137,13 +137,21 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 200 { "data": [ { "id": 1, "kind": "movie", "title": "...", "originalTitle": "...", "year": 2021, "poster": "/abc123.jpg" } ] }
 ```
 
-## GET /api/catalog/random?kind=movie&genre=comedy&minutes=100
+## GET /api/catalog/random
 
-Случайные фильмы и сериалы из всей кинобазы TMDB для «Кино на вечер»: уже вышли,
-оценка от 6. Все фильтры необязательные. Пустой список — по фильтрам ничего нет.
+Случайные фильмы и сериалы из кинобазы Кинопоиска для «Кино на вечер», до 30 за раз.
+Все параметры необязательные:
+
+- `kind` — `movie` или `series`; `genre` — жанр, например `comedy`; `minutes` — длительность не больше;
+- `fame` — известность по числу оценок: `hits` (от 250 000), `known` (от 50 000, по умолчанию),
+  `any` (от 5 000), `rare` (от 2 000 до 30 000);
+- `country` — `foreign`, `usa`, `russia`, `ussr`, `europe`, `japan`, `korea`, `china`, `india`, `turkey`;
+- `from` и `to` — годы выхода; `rating` — оценка не ниже, от 1 до 9, по умолчанию 7.
+
+Пустой список — по фильтрам ничего нет. Ответ Кинопоиска хранится в памяти сервера 12 часов.
 
 ```
-200 { "data": [ { "id": 1, "kind": "movie", "title": "...", "year": 2001, "genres": ["comedy"], "description": "..." } ] }
+200 { "data": [ { "id": 1, "kind": "movie", "title": "...", "year": 2001, "genres": ["comedy"], "countries": ["США"], "runtime": 100, "description": "..." } ] }
 400 { "error": { "code": "VALIDATION_ERROR", "message": "Проверьте фильтры" } }
 ```
 

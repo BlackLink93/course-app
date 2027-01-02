@@ -585,7 +585,9 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; bac
 main:has(.hero-tall) { display: grid; padding-bottom: 0; }
 .hero-tall { display: grid; align-items: center; }
 .tonight { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; padding-block: 48px; }
-.tonight-filters { display: grid; max-width: 460px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tonight-filters { display: grid; max-width: 460px; align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tonight-filters select { text-overflow: ellipsis; }
+.tonight-next { display: none; }
 .hero .hint { color: var(--hall-muted); }
 .tonight-screen { position: relative; display: grid; min-height: 560px; place-items: center; }
 .tonight-screen::before {
@@ -693,7 +695,6 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
     .grid-recent > :nth-child(5) { display: none; }
     .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stats-grid { grid-template-columns: minmax(0, 1fr); }
-    .tonight-filters { grid-template-columns: minmax(0, 1fr); }
     .toolbar-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .toolbar-wide .search, .toolbar-wide .sort-group { grid-column: 1 / -1; }
     .header nav { margin-left: 4px; }
@@ -759,6 +760,7 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
     .tonight { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 28px; }
     .tonight-screen { min-height: 0; padding-top: 24px; }
     .tonight-choice, .ticket { width: 220px; }
+    .tonight-next { display: inline-flex; }
     .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 22px; }
     .bars li { grid-template-columns: 122px minmax(0, 1fr) 64px; gap: 8px; font-size: 14px; }
     .columns { gap: 3px; }

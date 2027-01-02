@@ -6,6 +6,7 @@ import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
 import { episodesPatch, getWatched, withEpisodes, withProgress } from './episodes'
 import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
+import { checkFilters, defaultFilters } from './tonight'
 import { formatMinutes, getProgress, plural } from './text'
 import { elapsedMinutes, estimateWatchedMinute } from './watchSession'
 import { isShareableUrl } from './sharedHosts'
@@ -247,5 +248,15 @@ describe('плеер на сайте', () => {
         const item = { kind: 'series' as const, status: 'watching' as const, season: 1, episode: 2, seasonEpisodes: 8, episodes: {}, watchUrl: rutube }
         expect(withProgress(item, { season: 1, episode: 3 }).position).toBeNull()
         expect('position' in withProgress(item, { favorite: true })).toBe(false)
+    })
+})
+
+describe('tonight filters', () => {
+    it('keeps valid saved filters and resets unknown ones', () => {
+        expect(checkFilters(null, ['comedy'])).toEqual(defaultFilters)
+        const saved = { ...defaultFilters, genre: 'comedy', country: 'korea', rating: 8 }
+        expect(checkFilters(saved, ['comedy'])).toEqual(saved)
+        expect(checkFilters({ ...saved, genre: 'старый', fame: 'x', time: '45' }, ['comedy']))
+            .toEqual({ ...saved, genre: '' })
     })
 })

@@ -4,18 +4,15 @@ import { Icon } from '../components/Icon'
 import { Poster } from '../components/Poster'
 import { useSlow } from '../hooks/useSlow'
 import { plannedDraft } from '../lib/draft'
+import {
+    countries, defaultFilters, fames, loadFilters, loadShown, ratings, rememberShown, saveFilters, times, years,
+} from '../lib/tonight'
+import type { TonightFilters } from '../lib/tonight'
 import { errorText, formatMinutes, kindLabels, plural } from '../lib/text'
 import { getCatalogDetails, getRandomItems } from '../services/catalog'
 import type { RandomItem } from '../services/catalog'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
-
-const times = [
-    { value: 0, label: 'Сколько угодно' },
-    { value: 45, label: 'До 45 минут' },
-    { value: 100, label: 'До 1 ч 40 мин' },
-    { value: 150, label: 'До 2 ч 30 мин' },
-]
 
 // Вариант на вечер: запись из своего каталога или фильм из всей кинобазы.
 type Option = Pick<MediaItem, 'title' | 'kind' | 'genre' | 'genreName' | 'runtime' | 'tmdbRating' | 'posterPath' | 'tmdbPoster'> & {
@@ -48,16 +45,30 @@ type TournamentState = {
     totalRounds: number
 }
 
+function FilterSelect({ label, value, options, onChange }: {
+    label: string
+    value: string | number
+    options: { value: string | number; label: string }[]
+    onChange: (value: string) => void
+}) {
+    return (
+        <label className="field">{label}
+            <select value={value} onChange={(event) => onChange(event.target.value)}>
+                {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+        </label>
+    )
+}
+
 // Выбирает случайный фильм или запускает мини-турнир «1 на 1»: из всей кинобазы или из «Буду смотреть».
 export function TonightPage() {
     const { isDemo, items, genres, collections, create, update, notify } = useStore()
     const navigate = useNavigate()
     const [mode, setMode] = useState<Mode>('random')
     const [source, setSource] = useState<Source>(isDemo ? 'mine' : 'all')
-    const [kind, setKind] = useState('')
-    const [genre, setGenre] = useState('')
+    const [filters, setFilters] = useState<TonightFilters>(() => isDemo ? defaultFilters : loadFilters(genres.map(({ id }) => id)))
+    const { kind, genre, time } = filters
     const [collectionId, setCollectionId] = useState('')
-    const [time, setTime] = useState(0)
     const [choice, setChoice] = useState<Option | null>(null)
     const [tournament, setTournament] = useState<TournamentState | null>(null)
     const [pending, setPending] = useState(false)
@@ -69,7 +80,9 @@ export function TonightPage() {
     // Фильтр поменяли, пока шёл поиск, — старый ответ не нужен.
     const request = useRef(0)
     useEffect(() => () => { request.current += 1 }, [])
+    const screen = useRef<HTMLDivElement>(null)
 
+    const period = years.find(({ value }) => value === filters.years) ?? years[0]
     const planned = items.filter((item) => item.status === 'planned')
     const activeCollection = collectionId
         ? collections.find((col) => col.id === collectionId) ?? null
@@ -79,11 +92,19 @@ export function TonightPage() {
     const matching = planned.filter((item) =>
         (!kind || item.kind === kind) &&
         (!genre || item.genre === genre || item.extraGenres.includes(genre)) &&
+        (!period.from || (item.year >= period.from && item.year <= period.to)) &&
         (!collectionSet || collectionSet.has(item.id)) &&
         (time === 0 || (item.runtime !== null && item.runtime <= time)))
     const candidates: Option[] = matching.map((item) => ({ ...item, key: item.id, item }))
     const fromAll = source === 'all'
     const withoutRuntime = fromAll || time === 0 ? 0 : planned.filter((item) => item.runtime === null).length
+
+    function changeFilter(change: Partial<TonightFilters>) {
+        const next = { ...filters, ...change }
+        setFilters(next)
+        if (!isDemo) saveFilters(next)
+        resetSelection()
+    }
 
     function resetSelection() {
         request.current += 1
@@ -101,24 +122,36 @@ export function TonightPage() {
         setSearching(true)
         try {
             const mine = new Set(items.map((item) => `${item.kind}${item.tmdbId}`))
+            const shown = loadShown()
+            const repeats: Option[] = []
             for (let attempt = 0; attempt < 3 && batch.current.length < count; attempt += 1) {
-                const found = await getRandomItems({ kind, genre, minutes: time })
+                const found = await getRandomItems({
+                    kind, genre, minutes: time, fame: filters.fame, country: filters.country,
+                    from: period.from, to: period.to, rating: filters.rating,
+                })
                 if (current !== request.current) return null
-                const known = new Set(batch.current.map((option) => option.key))
+                const known = new Set([...batch.current, ...repeats].map((option) => option.key))
                 for (const item of found) {
                     const key = `${item.kind}${item.id}`
                     if (mine.has(key) || known.has(key)) continue
-                    batch.current.push({
+                    // Если жанр выбран, его и подписываем, даже когда он у фильма не первый.
+                    const genreId = genre || item.genres[0] || ''
+                    const list = shown.has(key) ? repeats : batch.current
+                    list.push({
                         key, found: item, title: item.title, kind: item.kind, year: item.year,
-                        genre: item.genres[0] ?? '', genreName: genres.find(({ id }) => id === item.genres[0])?.name ?? '',
-                        runtime: null, tmdbRating: item.tmdbRating ?? null, description: item.description,
+                        genre: genreId, genreName: genres.find(({ id }) => id === genreId)?.name ?? '',
+                        runtime: item.runtime, tmdbRating: item.tmdbRating ?? null, description: item.description,
                         posterPath: null, tmdbPoster: item.poster,
                     })
                 }
                 if (found.length === 0) break
             }
-            if (batch.current.length < count) setEmptyText('По этим фильтрам ничего не нашлось. Попробуйте другой жанр или время.')
-            return batch.current.splice(0, count)
+            // Новые кончились — показываем те, что уже были.
+            if (batch.current.length < count) batch.current.push(...repeats)
+            if (batch.current.length < count) setEmptyText('По этим условиям ничего не нашлось. Попробуйте «Любые» в известности, другие годы или оценку ниже.')
+            const picked = batch.current.splice(0, count)
+            rememberShown(picked.map(({ key }) => key))
+            return picked
         } catch (error: unknown) {
             if (current === request.current) notify('error', 'Не получилось выбрать', errorText(error, 'Попробуйте ещё раз.'))
             return null
@@ -203,6 +236,14 @@ export function TonightPage() {
         }
     }
 
+    const changed = JSON.stringify(filters) !== JSON.stringify(defaultFilters)
+    // На телефоне экран с фильмом ниже кнопок: подводим к нему.
+    useEffect(() => {
+        if (choice && window.matchMedia('(max-width: 760px)').matches) {
+            screen.current?.scrollIntoView({ block: 'center' })
+        }
+    }, [choice])
+
     const duel = tournament && tournament.pool.length >= 2
         ? [tournament.pool[0], tournament.pool[1]] as const
         : null
@@ -215,7 +256,7 @@ export function TonightPage() {
                     <p>
                         {mode === 'random'
                             ? fromAll
-                                ? 'Выберем случайно из всей кинобазы: вышедшее, с оценкой TMDB от 6. То, что у вас уже есть, не предложим.'
+                                ? 'Выберем случайно из всей кинобазы. То, что у вас уже есть или недавно выпадало, не предложим.'
                                 : 'Выберем случайно из вашего списка «Буду смотреть».'
                             : 'Выбирайте лучший из двух вариантов — через пару раундов останется идеальный фильм на вечер.'}
                     </p>
@@ -238,7 +279,7 @@ export function TonightPage() {
                                 Все фильмы
                             </button>
                             <button type="button" aria-pressed={!fromAll}
-                                onClick={() => { setSource('mine'); setGenre(''); resetSelection() }}>
+                                onClick={() => { setSource('mine'); resetSelection() }}>
                                 Мой список
                             </button>
                         </div>
@@ -246,25 +287,34 @@ export function TonightPage() {
 
                     <div className="tonight-filters">
                         <label className="field">Что
-                            <select value={kind} onChange={(event) => { setKind(event.target.value); resetSelection() }}>
-                                <option value="">Фильм или сериал</option>
+                            <select value={kind} onChange={(event) => { changeFilter({ kind: event.target.value }) }}>
+                                <option value="">Неважно</option>
                                 <option value="movie">Фильм</option>
                                 <option value="series">Сериал</option>
                             </select>
                         </label>
                         <label className="field">Жанр
-                            <select value={genre} onChange={(event) => { setGenre(event.target.value); resetSelection() }}>
+                            <select value={genre} onChange={(event) => { changeFilter({ genre: event.target.value }) }}>
                                 <option value="">Любой</option>
-                                {genres.filter((option) => fromAll || planned.some((item) =>
+                                {genres.filter((option) => fromAll || option.id === genre || planned.some((item) =>
                                     item.genre === option.id || item.extraGenres.includes(option.id)))
                                     .map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
                             </select>
                         </label>
-                        <label className="field">Есть времени
-                            <select value={time} onChange={(event) => { setTime(Number(event.target.value)); resetSelection() }}>
-                                {times.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                            </select>
-                        </label>
+                        <FilterSelect label="Есть времени" value={time} options={times}
+                            onChange={(value) => changeFilter({ time: Number(value) })} />
+                        <FilterSelect label="Годы" value={filters.years} options={years}
+                            onChange={(value) => changeFilter({ years: value })} />
+                        {fromAll && (
+                            <>
+                                <FilterSelect label="Известность" value={filters.fame} options={fames}
+                                    onChange={(value) => changeFilter({ fame: value })} />
+                                <FilterSelect label="Страна" value={filters.country} options={countries}
+                                    onChange={(value) => changeFilter({ country: value })} />
+                                <FilterSelect label="Оценка" value={filters.rating} options={ratings}
+                                    onChange={(value) => changeFilter({ rating: Number(value) })} />
+                            </>
+                        )}
                         {!fromAll && collections.length > 0 && (
                             <label className="field">Подборка
                                 <select value={collectionId}
@@ -290,6 +340,10 @@ export function TonightPage() {
                                 <Icon name="trophy" /> {searching ? 'Выбираем…' : duel || choice ? 'Новый турнир' : 'Начать турнир'}
                             </button>
                         )}
+                        {changed && (
+                            <button type="button" className="button button-glass"
+                                onClick={() => changeFilter(defaultFilters)}>Сбросить</button>
+                        )}
                         {!fromAll && <span>{plural(candidates.length, 'вариант', 'варианта', 'вариантов')}</span>}
                     </div>
                     {slow && <p role="status" className="hint">Сервер просыпается, это может занять около минуты…</p>}
@@ -305,7 +359,7 @@ export function TonightPage() {
                     )}
                 </div>
 
-                <div className="tonight-screen" aria-live="polite">
+                <div className="tonight-screen" aria-live="polite" ref={screen}>
                     {duel ? (
                         <div className="duel">
                             <p className="duel-round">
@@ -320,7 +374,7 @@ export function TonightPage() {
                                         <span>
                                             {[contender.year, contender.genreName,
                                                 contender.runtime && formatMinutes(contender.runtime),
-                                                contender.tmdbRating ? `TMDB ★ ${contender.tmdbRating}` : null]
+                                                contender.tmdbRating ? `★ ${contender.tmdbRating}` : null]
                                                 .filter(Boolean).join(' · ')}
                                         </span>
                                     </button>
@@ -333,8 +387,8 @@ export function TonightPage() {
                             <Poster item={choice} eager />
                             <h2>{choice.title}</h2>
                             <p>
-                                {[kindLabels[choice.kind], choice.year, choice.genreName, choice.runtime && formatMinutes(choice.runtime),
-                                    choice.tmdbRating ? `TMDB ★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
+                                {[kindLabels[choice.kind], choice.year, choice.found?.countries.join(', '), choice.genreName, choice.runtime && formatMinutes(choice.runtime),
+                                    choice.tmdbRating ? `★ ${choice.tmdbRating}` : null].filter(Boolean).join(' · ')}
                             </p>
                             {choice.found && choice.description && <p className="tonight-about">{choice.description}</p>}
                             <div className="actions">
@@ -344,6 +398,12 @@ export function TonightPage() {
                                     <button type="button" className="button button-glass"
                                         disabled={pending || items.some((item) => item.kind === choice.kind && item.tmdbId === choice.found?.id)}
                                         onClick={() => void add(choice, false)}>В планы</button>
+                                )}
+                                {mode === 'random' && (
+                                    <button type="button" className="button button-glass tonight-next" disabled={pending || searching}
+                                        onClick={() => void choose()}>
+                                        <Icon name="dice" /> {searching ? 'Выбираем…' : 'Ещё вариант'}
+                                    </button>
                                 )}
                             </div>
                         </div>

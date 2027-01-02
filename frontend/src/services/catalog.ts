@@ -44,14 +44,19 @@ export function searchCatalog(query: string): Promise<CatalogItem[]> {
     return apiFetch(`/api/catalog?${new URLSearchParams({ q: query })}`)
 }
 
-export type RandomItem = CatalogItem & { genres: string[]; description: string }
+export type RandomItem = CatalogItem & {
+    genres: string[]
+    countries: string[]
+    runtime: number | null
+    description: string
+}
 
-// Пачка случайных вариантов из всей кинобазы.
-export function getRandomItems(filter: { kind: string; genre: string; minutes: number }): Promise<RandomItem[]> {
+// Пачка случайных вариантов из всей кинобазы. Пустые фильтры не отправляем.
+export function getRandomItems(filter: Record<string, string | number>): Promise<RandomItem[]> {
     const query = new URLSearchParams()
-    if (filter.kind) query.set('kind', filter.kind)
-    if (filter.genre) query.set('genre', filter.genre)
-    if (filter.minutes) query.set('minutes', String(filter.minutes))
+    for (const [name, value] of Object.entries(filter)) {
+        if (value) query.set(name, String(value))
+    }
     return apiFetch(`/api/catalog/random?${query}`)
 }
 

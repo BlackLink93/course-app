@@ -60,18 +60,63 @@ test('поиск: ключ в заголовке, ответ из кэша, чу
         [[42664, kinopoiskPoster, 8.8], [7, null, null]])
 })
 
+const anyFilm = {
+    kind: null, genre: null, minutes: null, fame: 'known', country: null, from: null, to: null, rating: 7,
+} as const
+
 test('случайный выбор передаёт фильтры', async (t) => {
     clearCache()
     const calls: URL[] = []
     t.mock.method(globalThis, 'fetch', async (input: string) => {
         calls.push(new URL(input))
-        return Response.json({ docs: [film] })
+        return Response.json({ docs: [{ ...film, votes: { kp: 900_000 }, countries: [{ name: 'СССР' }] }], pages: 1 })
     })
-    const [picked] = await pickRandomItems({ kind: 'movie', genre: 'comedy', minutes: 90 })
-    assert.equal(calls[0].searchParams.get('genres.name'), 'комедия')
-    assert.equal(calls[0].searchParams.get('movieLength'), '1-90')
-    assert.equal(calls[0].searchParams.get('isSeries'), 'false')
+    const filter = { ...anyFilm, kind: 'movie', genre: 'comedy', minutes: 90, country: 'ussr', from: 1970, to: 1979 } as const
+    const [picked] = await pickRandomItems(filter)
+    const query = calls[0].searchParams
+    assert.equal(query.get('genres.name'), 'комедия')
+    assert.equal(query.get('movieLength'), '1-90')
+    assert.equal(query.get('isSeries'), 'false')
+    assert.equal(query.get('countries.name'), 'СССР')
+    assert.equal(query.get('year'), '1970-1979')
+    assert.equal(query.get('rating.kp'), '7-10')
+    assert.equal(query.get('sortField'), 'votes.kp')
     assert.deepEqual(picked.genres, ['sci-fi', 'comedy'])
+    assert.deepEqual(picked.countries, ['СССР'])
+    assert.equal(picked.runtime, 88)
+    // Второй раз ответ берётся из памяти.
+    await pickRandomItems(filter)
+    assert.equal(calls.length, 1)
+})
+
+test('случайный выбор не советует неизвестное, концерты и ещё не вышедшее', async (t) => {
+    clearCache()
+    const known = { ...film, votes: { kp: 60_000 } }
+    t.mock.method(globalThis, 'fetch', async () => Response.json({
+        docs: [
+            known,
+            { ...known, id: 2, votes: { kp: 900 } },
+            { ...known, id: 3, votes: undefined },
+            { ...known, id: 4, genres: [{ name: 'концерт' }] },
+        ],
+        pages: 1,
+    }))
+    assert.deepEqual((await pickRandomItems(anyFilm)).map(({ id }) => id), [film.id])
+    assert.deepEqual(await pickRandomItems({ ...anyFilm, from: 2999 }), [])
+})
+
+test('случайный выбор не просит больше десяти страниц и переживает сбой дальней', async (t) => {
+    clearCache()
+    const pages: number[] = []
+    t.mock.method(Math, 'random', () => 0.999)
+    t.mock.method(globalThis, 'fetch', async (input: string) => {
+        const page = Number(new URL(input).searchParams.get('page'))
+        pages.push(page)
+        if (page > 1) return Response.json({}, { status: 403 })
+        return Response.json({ docs: [{ ...film, votes: { kp: 60_000 } }], pages: 40 })
+    })
+    assert.equal((await pickRandomItems(anyFilm)).length, 1)
+    assert.deepEqual(pages, [1, 10])
 })
 
 test('подробности и подбор по названию', async (t) => {

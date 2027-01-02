@@ -1,6 +1,8 @@
 import { fetchWithTimeout } from './auth.js'
 import { cached } from './cache.js'
 import { kinopoiskApiUrl, tmdbApiUrl, tmdbToken } from './config.js'
+import { countryGroups, fameVotes } from './randomFilter.js'
+import type { RandomFilter } from './randomFilter.js'
 import { HttpError, isPosterPath } from './validation.js'
 
 type Kind = 'movie' | 'series'
@@ -41,6 +43,8 @@ type KpDoc = {
     seriesLength?: number | null
     poster?: { url?: string | null; previewUrl?: string | null } | null
     rating?: { kp?: number | null; imdb?: number | null } | null
+    votes?: { kp?: number | null } | null
+    countries?: { name?: string }[]
     genres?: { name?: string }[]
     persons?: { name?: string | null; enName?: string | null; enProfession?: string }[]
     seasonsInfo?: { number?: number; episodesCount?: number }[]
@@ -150,8 +154,21 @@ export async function searchCatalog(query: string): Promise<CatalogItem[]> {
     })
 }
 
-export type RandomItem = CatalogItem & { genres: string[]; description: string }
-export type RandomFilter = { kind: Kind | null; genre: string | null; minutes: number | null }
+export type RandomItem = CatalogItem & {
+    genres: string[]
+    countries: string[]
+    runtime: number | null
+    description: string
+}
+
+// Концерты, шоу и трансляции на вечер кино не предлагаем.
+const notCinema = ['концерт', 'церемония', 'реальное тв', 'ток-шоу', 'новости', 'игра', 'короткометражка']
+
+const randomTtlMs = 12 * 60 * 60 * 1000
+const randomPageSize = 250
+// Бесплатный доступ к API отдаёт только первые 10 страниц.
+const maxRandomPages = 10
+const randomAnswerSize = 30
 
 function shuffle<T>(items: T[]): T[] {
     const copy = [...items]
@@ -162,29 +179,62 @@ function shuffle<T>(items: T[]): T[] {
     return copy
 }
 
-export async function pickRandomItems({ kind, genre, minutes }: RandomFilter): Promise<RandomItem[]> {
-    const genreName = Object.entries(kpGenres).find(([, slug]) => slug === genre)?.[0]
-    const params: Record<string, string | string[]> = {
-        limit: '20',
-        page: String(1 + Math.floor(Math.random() * 15)),
-        'rating.kp': '6.5-10',
-        'votes.kp': '5000-10000000',
-        selectFields: ['id', 'name', 'alternativeName', 'type', 'isSeries', 'year', 'poster', 'rating', 'genres', 'description'],
+function toRandomItem(doc: KpDoc): RandomItem {
+    const item = toItem(doc)
+    const runtime = item.kind === 'series' ? doc.seriesLength : doc.movieLength
+    return {
+        ...item,
+        genres: mapGenres(doc.genres),
+        countries: (doc.countries ?? []).map(({ name }) => name ?? '').filter(Boolean).slice(0, 3),
+        runtime: runtime && runtime > 0 && runtime <= 1000 ? runtime : null,
+        description: shorten(doc.description || doc.shortDescription || '', 300),
     }
-    if (kind === 'movie') params.isSeries = 'false'
-    if (kind === 'series') params.isSeries = 'true'
-    if (genreName) params['genres.name'] = genreName
-    if (minutes) params['movieLength'] = `1-${minutes}`
+}
 
-    const data = await kpRequest<{ docs?: KpDoc[] }>('/v1.4/movie', params)
-    const found = (data.docs ?? [])
-        .map((doc) => ({
-            ...toItem(doc),
-            genres: mapGenres(doc.genres),
-            description: shorten(doc.description || doc.shortDescription || '', 300),
-        }))
-        .filter((item) => item.title !== '')
-    return shuffle(found)
+// Случайная пачка: берём самые известные фильмы по фильтрам и перемешиваем.
+// Страницы держим в памяти, чтобы не тратить дневной предел запросов.
+export async function pickRandomItems(filter: RandomFilter): Promise<RandomItem[]> {
+    const { kind, genre, minutes, fame, country, rating } = filter
+    const [minVotes, maxVotes] = fameVotes[fame]
+    const from = filter.from ?? 1900
+    const to = Math.min(filter.to ?? 9999, new Date().getFullYear())
+    if (from > to) return []
+    const genreNames = Object.keys(kpGenres).filter((name) => kpGenres[name] === genre)
+    if (genre && genreNames.length === 0) return []
+
+    const params: Record<string, string | string[]> = {
+        limit: String(randomPageSize),
+        sortField: 'votes.kp',
+        sortType: '-1',
+        'votes.kp': `${minVotes}-${maxVotes}`,
+        'rating.kp': `${rating}-10`,
+        year: `${from}-${to}`,
+        selectFields: ['id', 'name', 'alternativeName', 'type', 'isSeries', 'year', 'poster', 'rating', 'votes', 'genres',
+            'countries', 'movieLength', 'seriesLength', 'description', 'shortDescription'],
+    }
+    if (kind) params.isSeries = String(kind === 'series')
+    if (genreNames.length > 0) params['genres.name'] = genreNames
+    if (country) params['countries.name'] = [...countryGroups[country]]
+    if (minutes) params[kind === 'series' ? 'seriesLength' : 'movieLength'] = `1-${minutes}`
+
+    const loadPage = (page: number) => cached(`kp:random:${JSON.stringify(filter)}:${page}`, randomTtlMs, async () => {
+        const data = await kpRequest<{ docs?: KpDoc[]; pages?: number }>('/v1.4/movie', { ...params, page: String(page) })
+        const items = (data.docs ?? [])
+            .filter((doc) => {
+                const votes = doc.votes?.kp ?? 0
+                return votes >= minVotes && votes <= maxVotes &&
+                    !(doc.genres ?? []).some(({ name }) => notCinema.includes((name ?? '').toLowerCase()))
+            })
+            .map(toRandomItem)
+            .filter((item) => item.title !== '')
+        return { items, pages: Math.min(data.pages ?? 1, maxRandomPages) }
+    })
+
+    const first = await loadPage(1)
+    const page = 1 + Math.floor(Math.random() * first.pages)
+    // Не ответила дальняя страница — хватит и первой.
+    const { items } = page > 1 ? await loadPage(page).catch(() => first) : first
+    return shuffle(items).slice(0, randomAnswerSize)
 }
 
 function mapGenres(list?: { name?: string }[]): string[] {

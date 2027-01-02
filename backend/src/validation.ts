@@ -1,3 +1,6 @@
+import { countryGroups, fameVotes } from './randomFilter.js'
+import type { RandomFilter } from './randomFilter.js'
+
 // Имя картинки в TMDB (/1E5baAaEse26fej7uHcjOgEE2t2.jpg) или полный адрес постера.
 // Полный адрес — только с серверов, откуда приходят постеры Кинопоиска.
 // Тот же список: img-src во frontend/vite.config.ts и private.is_poster в базе.
@@ -258,18 +261,26 @@ export function parseSearch(value: unknown): string {
 }
 
 // Фильтры случайного выбора: ?kind=movie&genre=comedy&minutes=100. Любой можно не указывать.
-export function parseRandomFilter(query: Record<string, unknown>) {
-    const { kind, genre, minutes } = query
-    const validKind = kind === undefined || kind === 'movie' || kind === 'series'
-    const validGenre = genre === undefined || (typeof genre === 'string' && /^[a-z-]{2,30}$/.test(genre))
-    const validMinutes = minutes === undefined || (typeof minutes === 'string' && /^[1-9]\d{0,2}$/.test(minutes))
-    if (!validKind || !validGenre || !validMinutes) {
-        throw new HttpError(400, 'VALIDATION_ERROR', 'Проверьте фильтры')
-    }
+export function parseRandomFilter(query: Record<string, unknown>): RandomFilter {
+    const { kind, genre, minutes, fame = 'known', country, from, to, rating = '7' } = query
+    const isYear = (value: unknown) => value === undefined || (typeof value === 'string' && /^(19|20)\d{2}$/.test(value))
+    const valid = (kind === undefined || kind === 'movie' || kind === 'series') &&
+        (genre === undefined || (typeof genre === 'string' && /^[a-z-]{2,30}$/.test(genre))) &&
+        (minutes === undefined || (typeof minutes === 'string' && /^[1-9]\d{0,2}$/.test(minutes))) &&
+        typeof fame === 'string' && Object.hasOwn(fameVotes, fame) &&
+        (country === undefined || (typeof country === 'string' && Object.hasOwn(countryGroups, country))) &&
+        isYear(from) && isYear(to) &&
+        typeof rating === 'string' && /^[1-9]$/.test(rating)
+    if (!valid) throw new HttpError(400, 'VALIDATION_ERROR', 'Проверьте фильтры')
     return {
-        kind: (kind ?? null) as 'movie' | 'series' | null,
+        kind: (kind ?? null) as RandomFilter['kind'],
         genre: (genre ?? null) as string | null,
         minutes: minutes ? Number(minutes) : null,
+        fame: fame as RandomFilter['fame'],
+        country: (country ?? null) as RandomFilter['country'],
+        from: from ? Number(from) : null,
+        to: to ? Number(to) : null,
+        rating: Number(rating),
     }
 }
 
