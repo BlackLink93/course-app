@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react'
 import { errorText, formatMinutes, getProgress } from '../lib/text'
 import {
-    clearWatchSession, elapsedMinutes, estimateWatchedMinute, readWatchSession,
+    clearWatchSession, elapsedMinutes, estimateWatchedMinute, readWatchSession, startedMinutes,
 } from '../lib/watchSession'
 import type { WatchSession } from '../lib/watchSession'
 import { useStore } from '../store/context'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { WatchedDialog } from './WatchedDialog'
-
-// Через сколько секунд после клика «Смотреть» спрашивать результат при возвращении.
-const minAwayMs = 10_000
 
 // Следит за возвращением на вкладку «КиноВечера» после перехода на Кинопоиск
 // и предлагает в один клик отметить серию, минуту остановки или оценку.
@@ -30,7 +27,7 @@ export function ReturnWatchDialog() {
             if (document.querySelector('dialog[open]')) return
             const active = readWatchSession()
             if (!active) return
-            if (Date.now() - active.startedAt < minAwayMs) return
+            if (elapsedMinutes(active) < startedMinutes) return
             const found = items.find((entry) => entry.id === active.mediaId)
             if (!found) {
                 clearWatchSession()
@@ -48,7 +45,10 @@ export function ReturnWatchDialog() {
         const onFocus = () => checkReturn()
         document.addEventListener('visibilitychange', onVisibility)
         window.addEventListener('focus', onFocus)
+        // Вкладку сайта могли закрыть: спрашиваем и при новом открытии.
+        const timer = setTimeout(checkReturn, 500)
         return () => {
+            clearTimeout(timer)
             document.removeEventListener('visibilitychange', onVisibility)
             window.removeEventListener('focus', onFocus)
         }
@@ -126,9 +126,7 @@ export function ReturnWatchDialog() {
     return (
         <Dialog title={`Как прошёл просмотр «${currentItem.title}»?`} onClose={dismiss}>
             <p className="hint">
-                {elapsed >= 1
-                    ? `С момента, как вы ушли смотреть, прошло около ${formatMinutes(elapsed)}.`
-                    : 'Вы только что открывали страницу просмотра.'}
+                С момента, как вы ушли смотреть, прошло около {formatMinutes(elapsed)}.
                 {likelyFinished && ' Похоже, вы уже досмотрели до конца!'}
             </p>
 

@@ -3,6 +3,9 @@ import type { MediaItem } from '../types/media'
 const storageKey = 'kinovecher-watch-session-v1'
 const maxSessionAgeMs = 24 * 60 * 60 * 1000
 
+// Меньше трёх минут — человек только заглянул: запись остаётся в планах, и о просмотре не спрашиваем.
+export const startedMinutes = 3
+
 export type WatchSession = {
     mediaId: string
     title: string

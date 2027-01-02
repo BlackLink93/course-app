@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getPlayer, openPlayer, readPlayerMessage, useOpenPlayer } from '../lib/player'
 import type { PlayerState } from '../lib/player'
 import { formatMinutes } from '../lib/text'
+import { startedMinutes } from '../lib/watchSession'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 import { Dialog } from './Dialog'
@@ -16,6 +17,9 @@ function resumeMinute({ status, position, runtime }: MediaItem): number {
     if (status === 'watched' || position === null) return 0
     return runtime !== null && position >= runtime * 0.95 ? 0 : position
 }
+
+// С какой минуты сохранять. Начатое — с первой, остальное — когда ясно, что человек не просто заглянул.
+const minMinute = (item: MediaItem) => item.status === 'watching' ? 1 : startedMinutes
 
 function PlayerDialog({ item, url, onClose, onWatched }: {
     item: MediaItem; url: string; onClose: () => void; onWatched: () => void
@@ -38,8 +42,8 @@ function PlayerDialog({ item, url, onClose, onWatched }: {
     const save = useCallback(async () => {
         const { item: media, update: change, notify: tell } = latest.current
         const minute = Math.min(Math.floor(state.current.time / 60), media.runtime ?? 1000, 1000)
-        // Меньше минуты — человек только заглянул. Пересмотр прежнюю запись не меняет.
-        if (finished.current || minute < 1 || minute === savedMinute.current || media.status === 'watched') return
+        // Пересмотр прежнюю запись не меняет.
+        if (finished.current || minute < minMinute(media) || minute === savedMinute.current || media.status === 'watched') return
         const previous = savedMinute.current
         savedMinute.current = minute
         savedAt.current = Date.now()
@@ -112,7 +116,7 @@ function PlayerDialog({ item, url, onClose, onWatched }: {
 
     function close() {
         const minute = Math.floor(state.current.time / 60)
-        if (minute >= 1 && item.status !== 'watched') {
+        if (minute >= minMinute(item) && item.status !== 'watched') {
             notify('info', `Остановились на ${formatMinutes(minute)}`, 'В следующий раз продолжим с этого места')
         }
         onClose()

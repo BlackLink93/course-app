@@ -13,28 +13,11 @@ import { Icon } from './Icon'
 
 type LinkProps = { item: MediaItem; className: string }
 
-// Запоминает время ухода, чтобы при возвращении предложить сохранить результат.
-// Запись из планов сразу переводит в «Смотрю», чтобы она появилась в «Продолжить».
-function useStartWatching(item: MediaItem) {
-    const { update } = useStore()
-    return () => {
-        startWatchSession(item)
-        if (item.status !== 'planned') return
-        void update(item.id, {
-            status: 'watching',
-            ...(item.kind === 'series'
-                ? { season: item.season ?? 1, episode: item.episode ?? 0 }
-                : { position: item.position ?? 0 }),
-        }).catch(() => undefined)
-    }
-}
-
 // Точная страница фильма на Кинопоиске.
 export function KinopoiskLink({ item, className }: LinkProps) {
-    const handleClick = useStartWatching(item)
     return (
         <a href={kinopoiskUrl(item)} target="_blank" rel="noopener noreferrer"
-            className={`button ${className}`} onClick={handleClick}>
+            className={`button ${className}`} onClick={() => startWatchSession(item)}>
             Кинопоиск ↗
         </a>
     )
@@ -44,7 +27,8 @@ export function KinopoiskLink({ item, className }: LinkProps) {
 // RUTUBE, VK Видео и YouTube открываются в окошке на сайте, остальное — в новой вкладке.
 // Если сервис ещё не выбран, спрашиваем один раз.
 export function WatchLink({ item, className }: LinkProps) {
-    const handleClick = useStartWatching(item)
+    // Запоминаем время ухода. В «Смотрю» запись перейдёт, когда человек вернётся и ответит, где остановился.
+    const handleClick = () => startWatchSession(item)
     const service = useWatchService()
     const [choosing, setChoosing] = useState(false)
     const { sharedLinks } = useStore()

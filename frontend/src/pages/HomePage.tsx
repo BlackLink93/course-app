@@ -9,11 +9,11 @@ import { MediaCard } from '../components/MediaCard'
 import { Poster } from '../components/Poster'
 import { ReleasesBlock } from '../components/ReleasesBlock'
 import { WatchLink } from '../components/WatchLink'
-import { formatMinutes, kindLabels, plural } from '../lib/text'
+import { formatMinutes, getProgress, kindLabels, plural, statusLabels } from '../lib/text'
 import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 
-// Тёмный слайдер из макета: афиша того, что ждёт просмотра.
+// Тёмный слайдер из макета: афиша планов, а когда их нет — начатого.
 // Поддерживает стрелки ←/→ на клавиатуре и свайпы на телефоне.
 function Billboard({ items }: { items: MediaItem[] }) {
     const [index, setIndex] = useState(0)
@@ -58,11 +58,12 @@ function Billboard({ items }: { items: MediaItem[] }) {
                 </Link>
             </div>
             <div className="billboard-text">
-                <span className="badge">В планах</span>
+                <span className="badge">{statusLabels[current.status]}</span>
                 <h2>{current.title}</h2>
                 <p>
                     {[kindLabels[current.kind], current.year, current.genreName,
-                        current.runtime && formatMinutes(current.runtime)].filter(Boolean).join(' · ')}
+                        current.status === 'watching' ? getProgress(current).text
+                            : current.runtime && formatMinutes(current.runtime)].filter(Boolean).join(' · ')}
                 </p>
                 <div className="billboard-controls">
                     <WatchLink item={current} className="button-hot" />
@@ -89,6 +90,7 @@ export function HomePage() {
     const watching = items
         .filter((item) => item.status === 'watching')
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    const poster = planned.length > 0 ? planned : watching
     const watchedCount = items.filter((item) => item.status === 'watched').length
 
     const sections: { icon: IconName; name: string; link: string; count: number }[] = [
@@ -116,7 +118,7 @@ export function HomePage() {
                             </Link>
                         </div>
                     </div>
-                    {planned.length > 0 && <Billboard items={planned.slice(0, 8)} />}
+                    {poster.length > 0 && <Billboard items={poster.slice(0, 8)} />}
                 </div>
             </section>
 
