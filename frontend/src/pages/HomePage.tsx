@@ -4,7 +4,6 @@ import { ContinueCard } from '../components/ContinueCard'
 import { GoalCard } from '../components/GoalCard'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
-import { LinkRequests } from '../components/LinkRequests'
 import { MediaCard } from '../components/MediaCard'
 import { Poster } from '../components/Poster'
 import { ReleasesBlock } from '../components/ReleasesBlock'
@@ -122,7 +121,6 @@ export function HomePage() {
                 </div>
             </section>
 
-            <LinkRequests home />
             <ReleasesBlock />
 
             {watching.length > 0 && (

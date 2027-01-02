@@ -581,14 +581,6 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; bac
 .details-notes h2 { margin-bottom: 8px; }
 .details-notes p { max-width: 70ch; white-space: pre-line; }
 
-/* Ссылки пользователей */
-.count { display: inline-grid; min-width: 26px; height: 26px; place-items: center; margin-left: 10px; padding-inline: 7px; border-radius: 13px; background: var(--primary); color: #fff; font-size: 14px; }
-.link-requests { display: grid; width: 100%; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
-.link-requests li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.link-requests li > span:first-child { display: grid; gap: 4px; }
-.link-approved { width: 100%; }
-.link-approved summary { cursor: pointer; }
-
 /* Кино на вечер */
 main:has(.hero-tall) { display: grid; padding-bottom: 0; }
 .hero-tall { display: grid; align-items: center; }

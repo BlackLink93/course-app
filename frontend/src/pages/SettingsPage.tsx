@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router'
 import { AlertsSettings } from '../components/AlertsSettings'
 import { DeleteAccount } from '../components/DeleteAccount'
 import { Dialog } from '../components/Dialog'
-import { LinkRequests } from '../components/LinkRequests'
 import { useSlow } from '../hooks/useSlow'
 import { useTheme } from '../hooks/useTheme'
 import { authErrorText, minPasswordLength } from '../lib/authErrors'
@@ -271,8 +270,6 @@ export function SettingsPage() {
                 </div>
                 <p className="hint">Есть ли фильм на сервисе, сайт заранее не знает. Выбор хранится на этом устройстве.</p>
             </section>
-
-            <LinkRequests />
 
             {!isDemo && <AlertsSettings />}
 
