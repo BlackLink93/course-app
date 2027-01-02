@@ -290,7 +290,7 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 )}
                 {posterError && <p role="alert" className="field-error">{posterError}</p>}
                 <p className="hint">
-                    Можно перетащить файл сюда или вставить картинку через Ctrl+V.
+                    <span className="keyboard-only">Можно перетащить файл сюда или вставить картинку через Ctrl+V. </span>
                     {title !== '' && (
                         <> <a href={searchLink} target="_blank" rel="noopener noreferrer">Найти постер в Яндексе</a></>
                     )}

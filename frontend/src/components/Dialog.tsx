@@ -32,6 +32,7 @@ export function Dialog({ title, wide = false, onClose, children }: DialogProps) 
             onClick={(event) => { if (!wide && event.target === ref.current) onClose() }}>
             <div className="dialog-body">
                 <h2>{title}</h2>
+                {wide && <button type="button" className="dialog-close" aria-label="Закрыть окно" onClick={onClose}>×</button>}
                 {children}
             </div>
         </dialog>,

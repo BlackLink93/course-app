@@ -660,6 +660,23 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
 /* Окно с фильмом: ширину ограничиваем ещё и высотой экрана, чтобы кнопки были видны. */
 .dialog-wide { width: min(100% - 24px, 1120px, (100vh - 250px) * 1.78 + 68px); min-width: min(100% - 24px, 420px); }
 .dialog-wide .trailer-screen iframe { min-height: 0; }
+.dialog-wide .dialog-body { position: relative; }
+.dialog-wide h2 { padding-right: 44px; }
+.dialog-close { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer; }
+.dialog-close:hover { color: var(--text); }
+/* Телефон: фильм почти во всю ширину, а если телефон повернуть — почти во всю высоту. */
+@media (max-width: 760px), (max-height: 500px) {
+    .dialog-wide .dialog-body { gap: 12px; padding: 12px; }
+    .dialog-wide .trailer-screen { padding: 4px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    .dialog-wide { width: min(100% - 12px, (100vh - 76px) * 1.78 + 32px); min-width: 0; max-height: calc(100% - 8px); }
+    .dialog-wide h2 { overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
+    .dialog-wide .dialog-body { gap: 8px; padding-block: 8px; }
+    .dialog-close { top: 0; height: 40px; }
+}
+/* Подсказки про мышь и клавиатуру на сенсорном экране не нужны. */
+@media (hover: none) and (pointer: coarse) { .keyboard-only { display: none; } }
 .dialog-body { display: grid; gap: 18px; padding: 24px; }
 .hero dialog { color: var(--text); }
 .hero dialog p, .hero dialog .hint { color: var(--muted); }

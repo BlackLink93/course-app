@@ -133,7 +133,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
                 )}
 
                 <div className="palette-foot">
-                    <span className="hint">Подсказка: <kbd>Ctrl+K</kbd> поиск · <kbd>N</kbd> новая запись · <kbd>Esc</kbd> закрыть</span>
+                    <span className="hint keyboard-only">Подсказка: <kbd>Ctrl+K</kbd> поиск · <kbd>N</kbd> новая запись · <kbd>Esc</kbd> закрыть</span>
                     <button type="button" className="button button-small button-ghost" onClick={onClose}>Закрыть</button>
                 </div>
             </div>
