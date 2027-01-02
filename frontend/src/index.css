@@ -512,7 +512,7 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; bac
 .duel-card b { font-size: 16px; line-height: 1.25; }
 .duel-card span { color: var(--hall-muted); font-size: 13px; }
 
-/* Табличный вид и массовые действия каталога */
+/* Массовые действия каталога */
 .batch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--soft); }
 .batch-bar select { width: auto; min-height: 40px; padding: 6px 10px; font-size: 14px; }
 .card-wrap { position: relative; }
@@ -521,18 +521,6 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; bac
 .card-check { position: absolute; z-index: 3; top: 8px; right: 8px; display: grid; width: 34px; height: 34px; place-items: center; border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; }
 .card-check input { width: 18px; height: 18px; accent-color: var(--hot); }
 .card-selected .poster { outline: 3px solid var(--hot); outline-offset: 2px; }
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.media-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.media-table th, .media-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-.media-table th { background: var(--soft); font-size: 13px; font-weight: 650; white-space: nowrap; }
-.media-table tr:last-child td { border-bottom: 0; }
-.media-table .col-check { width: 42px; }
-.media-table .col-check input { width: 18px; height: 18px; accent-color: var(--hot); }
-.media-table .badge { display: inline-block; white-space: nowrap; }
-.row-selected { background: var(--soft); }
-.table-title { font-weight: 650; color: var(--text); text-decoration: none; }
-.table-title:hover { color: var(--primary-ink); text-decoration: underline; }
-.table-sub { display: block; color: var(--muted); font-size: 12px; }
 
 /* Площадки просмотра */
 .providers-inline h2 { margin-bottom: 12px; }
@@ -734,6 +722,7 @@ dialog::backdrop { background: rgb(22 10 14 / 70%); }
     .tile .icon { width: 24px; }
     .tile b { font-size: 15px; }
     .continue-card .button { flex: 1 0 auto; }
+    .desktop-only { display: none; }
     .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .search, .toolbar select:last-child, .toolbar .sort-group { grid-column: 1 / -1; }
     /* Поиск виден всегда, остальное открывает кнопка «Фильтры» */

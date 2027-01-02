@@ -4,13 +4,12 @@ import { CollectionsDialog } from '../components/CollectionsDialog'
 import { Dialog } from '../components/Dialog'
 import { Icon } from '../components/Icon'
 import { MediaCard } from '../components/MediaCard'
-import { errorText, formatDate, kindLabels, plural, statusLabels, today } from '../lib/text'
+import { errorText, plural, statusLabels, today } from '../lib/text'
 import { useStore } from '../store/context'
 import type { MediaItem, WatchStatus } from '../types/media'
 
 type SortKey = 'added' | 'title' | 'rating' | 'year' | 'watched'
 type SortDir = 'asc' | 'desc'
-type ViewMode = 'grid' | 'table'
 
 const sorters: Record<SortKey, { label: string; defaultDir: SortDir; compare: (a: MediaItem, b: MediaItem) => number }> = {
     added: { label: 'По добавлению', defaultDir: 'desc', compare: (a, b) => a.createdAt.localeCompare(b.createdAt) },
@@ -43,7 +42,6 @@ export function MediaPage() {
     const genre = params.get('genre')
     const collectionId = params.get('collection')
     const favorite = params.get('favorite') === '1'
-    const view: ViewMode = params.get('view') === 'table' ? 'table' : 'grid'
     const sortParam = params.get('sort') as SortKey | null
     const sort: SortKey = sortParam && sortParam in sorters ? sortParam : 'added'
     const sorter = sorters[sort]
@@ -96,9 +94,12 @@ export function MediaPage() {
         .filter((item) => !status || item.status === status)
         .sort((a, b) => sign * sorter.compare(a, b))
 
+    // Пустые статусы не показываем, чтобы не загромождать страницу.
+    const shownStatuses = statuses.filter((name) => name === status || items.some((item) => item.status === name))
+
     // На телефоне фильтры свёрнуты: число на кнопке подсказывает, что они включены.
     const activeFilters = [kind, genre, collectionId, params.get('sort') ?? dirParam].filter(Boolean).length
-    const filtered = [...params.keys()].some((name) => name !== 'sort' && name !== 'dir' && name !== 'view')
+    const filtered = [...params.keys()].some((name) => name !== 'sort' && name !== 'dir')
     const selectedSet = new Set(selectedIds)
     const visibleSelectedCount = visible.filter((item) => selectedSet.has(item.id)).length
 
@@ -174,16 +175,6 @@ export function MediaPage() {
             <div className="section-head">
                 <h1>Мой каталог</h1>
                 <div className="actions">
-                    <div className="segmented" role="group" aria-label="Вид списка">
-                        <button type="button" aria-pressed={view === 'grid'} title="Сетка постеров"
-                            onClick={() => setParam('view', '')}>
-                            <Icon name="grid" size={16} /> Сетка
-                        </button>
-                        <button type="button" aria-pressed={view === 'table'} title="Таблица"
-                            onClick={() => setParam('view', 'table')}>
-                            <Icon name="list" size={16} /> Таблица
-                        </button>
-                    </div>
                     {items.length > 0 && (
                         <button type="button"
                             className={`button button-small ${selecting ? 'button-hot' : 'button-outline'}`}
@@ -194,7 +185,7 @@ export function MediaPage() {
                     <button type="button" className="button button-small button-outline" onClick={() => setShowCollections(true)}>
                         <Icon name="folder" size={18} /> Подборки{collections.length > 0 ? ` (${collections.length})` : ''}
                     </button>
-                    <Link to="/media/new" className="button button-small"><Icon name="plus" /> Добавить</Link>
+                    <Link to="/media/new" className="button button-small desktop-only"><Icon name="plus" /> Добавить</Link>
                 </div>
             </div>
 
@@ -277,15 +268,17 @@ export function MediaPage() {
                 <button type="button" aria-pressed={!status} onClick={() => setParam('status', '')}>
                     Все <span>{matching.length}</span>
                 </button>
-                {statuses.map((name) => (
+                {shownStatuses.map((name) => (
                     <button key={name} type="button" aria-pressed={status === name}
                         onClick={() => setParam('status', name)}>
                         {statusLabels[name]} <span>{matching.filter((item) => item.status === name).length}</span>
                     </button>
                 ))}
-                <button type="button" aria-pressed={favorite} onClick={() => setParam('favorite', favorite ? '' : '1')}>
-                    <Icon name="heart" size={16} /> Избранное
-                </button>
+                {(favorite || items.some((item) => item.favorite)) && (
+                    <button type="button" aria-pressed={favorite} onClick={() => setParam('favorite', favorite ? '' : '1')}>
+                        <Icon name="heart" size={16} /> Избранное
+                    </button>
+                )}
                 {filtered && (
                     <button type="button" className="link" onClick={() => setParams({}, { replace: true })}>
                         Сбросить всё
@@ -297,69 +290,25 @@ export function MediaPage() {
                 Найдено: {plural(visible.length, 'запись', 'записи', 'записей')}
             </p>
             {visible.length > 0 ? (
-                view === 'table' ? (
-                    <div className="table-wrap">
-                        <table className="media-table">
-                            <thead>
-                                <tr>
-                                    {selecting && <th scope="col" className="col-check" aria-label="Выбор" />}
-                                    <th scope="col">Название</th>
-                                    <th scope="col">Тип и год</th>
-                                    <th scope="col">Жанр</th>
-                                    <th scope="col">Статус</th>
-                                    <th scope="col">Оценка</th>
-                                    <th scope="col">TMDB</th>
-                                    <th scope="col">Дата</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {visible.slice(0, limit).map((item) => (
-                                    <tr key={item.id} className={selectedSet.has(item.id) ? 'row-selected' : ''}>
-                                        {selecting && (
-                                            <td className="col-check">
-                                                <input type="checkbox" aria-label={`Выбрать «${item.title}»`}
-                                                    checked={selectedSet.has(item.id)}
-                                                    onChange={() => toggleSelect(item.id)} />
-                                            </td>
-                                        )}
-                                        <td>
-                                            <Link to={`/media/${item.id}`} className="table-title">{item.title}</Link>
-                                            {item.originalTitle && item.originalTitle.toLowerCase() !== item.title.toLowerCase() && (
-                                                <span className="table-sub">{item.originalTitle}</span>
-                                            )}
-                                        </td>
-                                        <td>{kindLabels[item.kind]} · {item.year}</td>
-                                        <td>{item.genreName}</td>
-                                        <td><span className={`badge badge-${item.status}`}>{statusLabels[item.status]}</span></td>
-                                        <td>{item.rating ? `★ ${item.rating}` : '—'}</td>
-                                        <td>{item.tmdbRating ? item.tmdbRating.toLocaleString('ru-RU') : '—'}</td>
-                                        <td>{item.watchedOn ? formatDate(item.watchedOn) : '—'}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    <div className="grid">
-                        {visible.slice(0, limit).map((item) => (
-                            <div key={item.id}
-                                className={`card-wrap ${selectedSet.has(item.id) ? 'card-selected' : ''} ${selecting ? 'card-selecting' : ''}`}
-                                onClick={selecting ? (event) => {
-                                    event.preventDefault()
-                                    toggleSelect(item.id)
-                                } : undefined}>
-                                {selecting && (
-                                    <label className="card-check" onClick={(event) => event.stopPropagation()}>
-                                        <input type="checkbox" aria-label={`Выбрать «${item.title}»`}
-                                            checked={selectedSet.has(item.id)}
-                                            onChange={() => toggleSelect(item.id)} />
-                                    </label>
-                                )}
-                                <MediaCard item={item} />
-                            </div>
-                        ))}
-                    </div>
-                )
+                <div className="grid">
+                    {visible.slice(0, limit).map((item) => (
+                        <div key={item.id}
+                            className={`card-wrap ${selectedSet.has(item.id) ? 'card-selected' : ''} ${selecting ? 'card-selecting' : ''}`}
+                            onClick={selecting ? (event) => {
+                                event.preventDefault()
+                                toggleSelect(item.id)
+                            } : undefined}>
+                            {selecting && (
+                                <label className="card-check" onClick={(event) => event.stopPropagation()}>
+                                    <input type="checkbox" aria-label={`Выбрать «${item.title}»`}
+                                        checked={selectedSet.has(item.id)}
+                                        onChange={() => toggleSelect(item.id)} />
+                                </label>
+                            )}
+                            <MediaCard item={item} />
+                        </div>
+                    ))}
+                </div>
             ) : (
                 <div className="empty">
                     <h2>{items.length === 0 ? 'Каталог пока пуст' : 'Ничего не нашлось'}</h2>
