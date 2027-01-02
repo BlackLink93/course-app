@@ -158,7 +158,7 @@ function shuffle<T>(items: T[]): T[] {
     const copy = [...items]
     for (let i = copy.length - 1; i > 0; i -= 1) {
         const j = Math.floor(Math.random() * (i + 1))
-        ;[copy[i], copy[j]] = [copy[j], copy[i]]
+            ;[copy[i], copy[j]] = [copy[j], copy[i]]
     }
     return copy
 }
@@ -212,13 +212,17 @@ function joinNames(names: (string | undefined)[], limit: number, maxLength: numb
 }
 
 export async function getCatalogDetails(kind: Kind, id: number): Promise<CatalogDetails> {
-    const [details, kinopoiskId] = await Promise.all([
-        loadDetails(kind, id),
-        // Без номера ссылка откроет поиск Кинопоиска, поэтому сбой не мешает.
-        findKinopoiskId(kind, id).catch(() => null),
-    ])
+    const details = await loadDetails(kind, id)
+    // Запасная ссылка откроет поиск Кинопоиска, поэтому сбой не мешает.
+    const kinopoiskId = await findKinopoiskId(
+        kind,
+        id,
+        details.title || details.originalTitle,
+        details.year ?? undefined
+    ).catch(() => null)
     return { ...details, kinopoiskId }
 }
+
 
 async function loadDetails(kind: Kind, id: number): Promise<Omit<CatalogDetails, 'kinopoiskId'>> {
     return cached(`details:${kind}:${id}`, detailsTtlMs, async () => {
