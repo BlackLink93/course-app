@@ -271,7 +271,19 @@ export async function findPoster(title: string, year: number, kind: Kind): Promi
     return match?.poster ?? null
 }
 
+type TmdbVideo = { key: string; site: string; type: string; iso_639_1?: string | null; official?: boolean }
+
 export type Trailer = { key: string; russian: boolean }
+
+export function pickTrailer(videos: TmdbVideo[]): Trailer | null {
+    const score = (video: TmdbVideo) =>
+        (video.type === 'Trailer' ? 4 : 0) + (video.iso_639_1 === 'ru' ? 2 : 0) + (video.official ? 1 : 0)
+    const best = videos
+        .filter((video) => video.site === 'YouTube' && ['Trailer', 'Teaser'].includes(video.type) &&
+            /^[A-Za-z0-9_-]{6,20}$/.test(video.key))
+        .sort((a, b) => score(b) - score(a))[0]
+    return best ? { key: best.key, russian: best.iso_639_1 === 'ru' } : null
+}
 
 export async function findTrailer(
     title: string, year: number, kind: Kind, _poster: string | null, kpId: number | null = null,
@@ -355,7 +367,13 @@ export type WatchProvidersResult = {
     tmdbId: number | null
 }
 
-export async function findWatchProviders(): Promise<WatchProvidersResult> {
+export async function findWatchProviders(
+    _title?: string,
+    _year?: number,
+    _kind?: Kind,
+    _poster?: string | null,
+    _tmdbId?: number | null,
+): Promise<WatchProvidersResult> {
     return { region: 'RU', link: null, providers: [], tmdbId: null }
 }
 
