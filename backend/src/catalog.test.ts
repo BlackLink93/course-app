@@ -5,9 +5,10 @@ process.env.SUPABASE_URL ??= 'http://localhost'
 process.env.SUPABASE_PUBLISHABLE_KEY ??= 'test'
 process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.KINOPOISK_API_KEY = 'secret'
+process.env.TMDB_TOKEN = 'tmdb'
 const {
     findPoster, findRecommendations, findTrailer, getCatalogDetails,
-    getSeasonEpisodes, getSeriesReleases, pickMatch, pickRandomItems, pickTrailer, searchCatalog, shorten,
+    getSeasonEpisodes, getSeriesReleases, pickMatch, pickRandomItems, pickTrailers, searchCatalog, shorten,
 } = await import('./catalog.js')
 const { clearCache } = await import('./cache.js')
 const { findKinopoiskId, pickKinopoiskId } = await import('./kinopoisk.js')
@@ -73,13 +74,12 @@ test('случайный выбор передаёт фильтры', async (t) 
     assert.deepEqual(picked.genres, ['sci-fi', 'comedy'])
 })
 
-test('подробности, трейлер и подбор по названию', async (t) => {
+test('подробности и подбор по названию', async (t) => {
     clearCache()
     t.mock.method(globalThis, 'fetch', async (input: string) => {
         const { pathname } = new URL(input)
         if (pathname === '/v1.4/movie/search') return Response.json({ docs: [film] })
-        if (pathname === '/v1.4/movie/42664') return Response.json({ ...film,
-            videos: { trailers: [{ url: 'https://vk.com/video1' }, { url: 'https://www.youtube.com/embed/abcdefghijk' }] } })
+        if (pathname === '/v1.4/movie/42664') return Response.json({ ...film })
         return Response.json({}, { status: 404 })
     })
     const details = await getCatalogDetails('movie', 42664)
@@ -87,7 +87,6 @@ test('подробности, трейлер и подбор по названи
     assert.equal(details.director, 'Леонид Гайдай')
     assert.equal(details.runtime, 88)
     await assert.rejects(getCatalogDetails('movie', 99), { status: 404 })
-    assert.equal((await findTrailer('Любое', 1900, 'movie', null, 42664))?.key, 'abcdefghijk')
     assert.equal(await findPoster(film.name, 1973, 'movie'), kinopoiskPoster)
     // Первый попавшийся фильм с другим названием не подставляем.
     assert.equal(await findPoster('Моё домашнее видео', 1973, 'movie'), null)
@@ -96,11 +95,39 @@ test('подробности, трейлер и подбор по названи
 
 test('трейлер: сначала русский, чужие площадки и странные ключи отбрасываются', () => {
     const video = (key: string, type: string, iso_639_1: string, site = 'YouTube') => ({ key, type, iso_639_1, site })
-    assert.equal(pickTrailer([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en'),
+    assert.equal(pickTrailers([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en'),
         video('trailer-ru', 'Trailer', 'ru')])?.key, 'trailer-ru')
-    assert.equal(pickTrailer([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en')])?.key, 'trailer-en')
-    assert.equal(pickTrailer([video('123456789', 'Trailer', 'ru', 'Vimeo'), video('a/../b?x=1', 'Trailer', 'ru'),
+    assert.equal(pickTrailers([video('teaser-ru1', 'Teaser', 'ru'), video('trailer-en', 'Trailer', 'en')])?.key, 'trailer-en')
+    assert.equal(pickTrailers([video('123456789', 'Trailer', 'ru', 'Vimeo'), video('a/../b?x=1', 'Trailer', 'ru'),
         video('featurette', 'Featurette', 'ru')]), null)
+})
+
+test('трейлер: ищем в TMDB по названию и году, запасные идут следом', async (t) => {
+    clearCache()
+    const calls: URL[] = []
+    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+        const url = new URL(input)
+        calls.push(url)
+        // Ключ Кинопоиска в TMDB не уходит.
+        assert.equal(new Headers(init.headers).get('x-api-key'), null)
+        if (url.pathname === '/3/search/movie') {
+            return Response.json({ results: [
+                { id: 1, title: 'Мстители: Финал', original_title: 'Fan film', release_date: '2009-01-01' },
+                ...(url.searchParams.get('query') === 'Avengers: Endgame'
+                    ? [{ id: 2, title: 'Мстители: Финал', original_title: 'Avengers: Endgame', release_date: '2019-04-24' }] : []),
+            ] })
+        }
+        assert.equal(url.pathname, '/3/movie/2/videos')
+        const video = { site: 'YouTube', type: 'Trailer' }
+        return Response.json({ results: [
+            { ...video, key: 'english-one', iso_639_1: 'en' }, { ...video, key: 'russian-one', iso_639_1: 'ru' },
+        ] })
+    })
+    const wanted = { key: 'russian-one', russian: true, spare: [{ key: 'english-one', russian: false }] }
+    assert.deepEqual(await findTrailer('Мстители: Финал', 2019, 'movie', 'Avengers: Endgame'), wanted)
+    await findTrailer('Мстители: Финал', 2019, 'movie', 'Avengers: Endgame')
+    assert.equal(calls.length, 3)
+    assert.equal(await findTrailer('Мстители: Финал', 2019, 'movie'), null)
 })
 
 test('номер на Кинопоиске: поиск по TMDB, кэш и негодные значения', async (t) => {

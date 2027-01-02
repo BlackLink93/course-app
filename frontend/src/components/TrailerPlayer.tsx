@@ -7,25 +7,59 @@ import { useStore } from '../store/context'
 import type { MediaItem } from '../types/media'
 import { Icon } from './Icon'
 
+const youtube = 'https://www.youtube-nocookie.com'
+
 // Экран с трейлером. YouTube загружается только после нажатия на кнопку «Трейлер».
+// Если YouTube сообщает, что видео недоступно, включаем следующий трейлер.
 export function TrailerPlayer({ item, onClose }: { item: MediaItem; onClose: () => void }) {
     const { isDemo } = useStore()
-    const [trailer, setTrailer] = useState<Trailer | null | undefined>(isDemo ? null : undefined)
+    const [trailers, setTrailers] = useState<Trailer[] | undefined>(isDemo ? [] : undefined)
+    const [index, setIndex] = useState(0)
     const [error, setError] = useState('')
-    const slow = useSlow(!isDemo && trailer === undefined && !error)
+    const slow = useSlow(!isDemo && trailers === undefined && !error)
     const section = useRef<HTMLElement>(null)
+    const frame = useRef<HTMLIFrameElement>(null)
     const { id } = item
+    const trailer = trailers?.[index]
 
     useEffect(() => {
         if (isDemo) return
         let active = true
         getTrailer(id)
-            .then((found) => { if (active) setTrailer(found) })
+            .then((found) => { if (active) setTrailers(found ? [found, ...(found.spare ?? [])] : []) })
             .catch((reason: unknown) => {
                 if (active) setError(errorText(reason, 'Не удалось найти трейлер.'))
             })
         return () => { active = false }
     }, [id, isDemo])
+
+    // О недоступном видео YouTube рассказывает сообщением onError, на которое нужно подписаться.
+    useEffect(() => {
+        if (!trailer) return
+        let ready = false
+        function onMessage(event: MessageEvent) {
+            if (event.origin !== youtube || event.source !== frame.current?.contentWindow) return
+            let message: { event?: string } | null
+            try { message = JSON.parse(String(event.data)) as typeof message } catch { return }
+            if (message?.event === 'onReady') ready = true
+            if (message?.event === 'onError') {
+                window.removeEventListener('message', onMessage)
+                setIndex((current) => current + 1)
+            }
+        }
+        window.addEventListener('message', onMessage)
+        // Плеер загружается не сразу, поэтому повторяем, пока он не ответит.
+        const timer = setInterval(() => {
+            const send = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify({ id: 1, ...message }), youtube)
+            send({ event: 'listening' })
+            send({ event: 'command', func: 'addEventListener', args: ['onError'] })
+            if (ready) clearInterval(timer)
+        }, 500)
+        return () => {
+            clearInterval(timer)
+            window.removeEventListener('message', onMessage)
+        }
+    }, [trailer])
 
     useEffect(() => { section.current?.scrollIntoView({ block: 'center' }) }, [])
 
@@ -38,14 +72,23 @@ export function TrailerPlayer({ item, onClose }: { item: MediaItem; onClose: () 
             <div className="container">
                 <div className="trailer-head">
                     <h2>Трейлер{trailer && !trailer.russian && <span>на языке оригинала</span>}</h2>
-                    <button type="button" className="button button-glass" onClick={onClose}>Закрыть</button>
+                    <div className="actions">
+                        {trailers && index + 1 < trailers.length && (
+                            <button type="button" className="button button-glass" onClick={() => setIndex(index + 1)}>
+                                Другой трейлер
+                            </button>
+                        )}
+                        <button type="button" className="button button-glass" onClick={onClose}>Закрыть</button>
+                    </div>
                 </div>
                 <div className="trailer-screen">
                     {trailer ? (
                         // YouTube не включает видео, если не видит адрес сайта, поэтому
                         // передаём ему только домен, без страницы (referrerPolicy).
                         <iframe
-                            src={`https://www.youtube-nocookie.com/embed/${trailer.key}?autoplay=1&rel=0&hl=ru`}
+                            key={trailer.key}
+                            ref={frame}
+                            src={`${youtube}/embed/${trailer.key}?autoplay=1&rel=0&hl=ru&enablejsapi=1`}
                             title={`Трейлер: ${item.title}`}
                             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
                             allowFullScreen
@@ -53,13 +96,15 @@ export function TrailerPlayer({ item, onClose }: { item: MediaItem; onClose: () 
                         />
                     ) : (
                         <div className="trailer-message" role="status">
-                            {!error && trailer === undefined
+                            {!error && trailers === undefined
                                 ? <p>{slow ? 'Сервер просыпается, это займёт около минуты…' : 'Ищем трейлер…'}</p>
                                 : <>
                                     <p>
                                         {isDemo
                                             ? 'В демо-режиме встроенный поиск трейлеров отключён — откройте его на YouTube.'
-                                            : error || 'В кинобазе нет трейлера к этой записи.'}
+                                            : error || (trailers?.length
+                                                ? 'YouTube не показывает трейлеры, которые нашлись в кинобазе.'
+                                                : 'В кинобазе нет трейлера к этой записи.')}
                                     </p>
                                     <a href={search} target="_blank" rel="noopener noreferrer" className="button button-light">
                                         <Icon name="search" size={18} /> Поискать на YouTube

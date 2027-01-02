@@ -1,6 +1,6 @@
 import { fetchWithTimeout } from './auth.js'
 import { cached } from './cache.js'
-import { kinopoiskApiUrl } from './config.js'
+import { kinopoiskApiUrl, tmdbApiUrl, tmdbToken } from './config.js'
 import { HttpError, isPosterPath } from './validation.js'
 
 type Kind = 'movie' | 'series'
@@ -45,7 +45,6 @@ type KpDoc = {
     persons?: { name?: string | null; enName?: string | null; enProfession?: string }[]
     seasonsInfo?: { number?: number; episodesCount?: number }[]
     similarMovies?: KpDoc[]
-    videos?: { trailers?: { url?: string; site?: string; type?: string }[] }
 }
 
 const kpGenres: Record<string, string> = {
@@ -280,38 +279,75 @@ export async function findPoster(title: string, year: number, kind: Kind): Promi
     return match?.poster ?? null
 }
 
+// Трейлеры берём из TMDB: Кинопоиск ссылок на них не отдаёт.
 type TmdbVideo = { key: string; site: string; type: string; iso_639_1?: string | null; official?: boolean }
-
-export type Trailer = { key: string; russian: boolean }
-
-export function pickTrailer(videos: TmdbVideo[]): Trailer | null {
-    const score = (video: TmdbVideo) =>
-        (video.type === 'Trailer' ? 4 : 0) + (video.iso_639_1 === 'ru' ? 2 : 0) + (video.official ? 1 : 0)
-    const best = videos
-        .filter((video) => video.site === 'YouTube' && ['Trailer', 'Teaser'].includes(video.type) &&
-            /^[A-Za-z0-9_-]{6,20}$/.test(video.key))
-        .sort((a, b) => score(b) - score(a))[0]
-    return best ? { key: best.key, russian: best.iso_639_1 === 'ru' } : null
+type TmdbMovie = {
+    id: number
+    title?: string
+    name?: string
+    original_title?: string
+    original_name?: string
+    release_date?: string
+    first_air_date?: string
 }
 
-export async function findTrailer(
-    title: string, year: number, kind: Kind, _poster: string | null, kpId: number | null = null,
-): Promise<Trailer | null> {
-    let id = kpId
-    if (!id) {
-        const match = await findMatch(title, year, kind)
-        if (!match) return null
-        id = match.id
+export type Trailer = { key: string; russian: boolean }
+// spare — запасные трейлеры на случай, если первый на YouTube недоступен.
+export type TrailerChoice = Trailer & { spare: Trailer[] }
+
+const maxTrailers = 6
+
+// Сначала русские трейлеры, потом на языке оригинала, потом тизеры.
+export function pickTrailers(videos: TmdbVideo[]): TrailerChoice | null {
+    const score = (video: TmdbVideo) =>
+        (video.type === 'Trailer' ? 4 : 0) + (video.iso_639_1 === 'ru' ? 2 : 0) + (video.official ? 1 : 0)
+    const [first, ...spare] = videos
+        .filter((video) => video.site === 'YouTube' && ['Trailer', 'Teaser'].includes(video.type) &&
+            /^[A-Za-z0-9_-]{6,20}$/.test(video.key))
+        .sort((a, b) => score(b) - score(a))
+        .slice(0, maxTrailers)
+        .map((video) => ({ key: video.key, russian: video.iso_639_1 === 'ru' }))
+    return first ? { ...first, spare } : null
+}
+
+async function tmdbRequest<T>(path: string, params: Record<string, string>): Promise<T> {
+    let response: Response
+    try {
+        response = await fetchWithTimeout(`${tmdbApiUrl}${path}?${new URLSearchParams({ language: 'ru-RU', ...params })}`, {
+            headers: { Authorization: `Bearer ${tmdbToken}`, Accept: 'application/json' },
+            signal: AbortSignal.timeout(6000),
+        })
+    } catch {
+        throw new HttpError(503, 'CATALOG_UNAVAILABLE', 'Кинобаза с трейлерами не отвечает. Попробуйте позже')
     }
-    return cached(`kp:trailer:${id}`, detailsTtlMs, async () => {
-        const doc = await kpRequest<KpDoc>(`/v1.4/movie/${id}`)
-        const trailers = doc.videos?.trailers ?? []
-        for (const t of trailers) {
-            const url = t.url ?? ''
-            const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/)
-            if (ytMatch?.[1]) {
-                return { key: ytMatch[1], russian: true }
-            }
+    if (!response.ok) {
+        console.error(`TMDB: код ${response.status}`)
+        throw new HttpError(503, 'CATALOG_UNAVAILABLE', 'Кинобаза с трейлерами не отвечает. Попробуйте позже')
+    }
+    return await response.json() as T
+}
+
+// Номера Кинопоиска TMDB не знает, поэтому фильм ищем по названию и году.
+export async function findTrailer(
+    title: string, year: number, kind: Kind, originalTitle = '',
+): Promise<TrailerChoice | null> {
+    if (!tmdbToken) return null
+    const type = kind === 'movie' ? 'movie' : 'tv'
+    return cached(`trailer:${type}:${year}:${normalize(title)}:${normalize(originalTitle)}`, detailsTtlMs, async () => {
+        for (const query of new Set([title, originalTitle].filter(Boolean))) {
+            const { results } = await tmdbRequest<{ results: TmdbMovie[] }>(`/search/${type}`, { query })
+            const match = pickMatch(results.map((found) => ({
+                id: found.id,
+                kind,
+                title: found.title ?? found.name ?? '',
+                originalTitle: found.original_title ?? found.original_name ?? '',
+                year: Number((found.release_date ?? found.first_air_date ?? '').slice(0, 4)) || null,
+                poster: null,
+            })), query, year)
+            if (!match) continue
+            const videos = await tmdbRequest<{ results: TmdbVideo[] }>(`/${type}/${match.id}/videos`,
+                { include_video_language: 'ru,en,null' })
+            return pickTrailers(videos.results)
         }
         return null
     })

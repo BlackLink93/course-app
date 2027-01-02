@@ -107,12 +107,12 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 
 ## GET /api/media/:id/trailer
 
-Трейлер к записи пользователя: ключ видео на YouTube. Если у записи сохранён
-`tmdb_id`, запрос идёт напрямую в TMDB без поиска. Сначала ищется русский.
-Если трейлера нет — `null`.
+Трейлер к записи пользователя: ключ видео на YouTube. Фильм ищется в TMDB
+по названию и году, сначала идёт русский трейлер. В `spare` — запасные, до пяти:
+сайт включает их, если YouTube не показывает первый. Если трейлера нет — `null`.
 
 ```
-200 { "data": { "key": "abcdefghijk", "russian": true } }
+200 { "data": { "key": "abcdefghijk", "russian": true, "spare": [{ "key": "lmnopqrstuv", "russian": false }] } }
 404 { "error": { "code": "NOT_FOUND", "message": "Запись не найдена" } }
 503 { "error": { "code": "CATALOG_DISABLED", "message": "Кинобаза не подключена" } }
 ```

@@ -104,8 +104,10 @@ export function getReleases(): Promise<Release[]> {
 }
 
 export type Trailer = { key: string; russian: boolean }
+// spare — запасные трейлеры, если первый на YouTube недоступен.
+export type TrailerChoice = Trailer & { spare?: Trailer[] }
 
-export function getTrailer(id: string): Promise<Trailer | null> {
+export function getTrailer(id: string): Promise<TrailerChoice | null> {
     return apiFetch(`/api/media/${id}/trailer`)
 }
 
