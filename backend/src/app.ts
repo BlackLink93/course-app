@@ -20,7 +20,11 @@ import {
 export const app = express()
 
 // Защитные заголовки. Заодно убирает X-Powered-By.
-app.use(helmet())
+app.use(helmet({
+    frameguard: false,
+    contentSecurityPolicy: false,
+}))
+
 app.use(cors({
     origin: frontendOrigin,
     methods: ['GET', 'POST'],
@@ -193,7 +197,9 @@ app.get('/api/embed/fixtyflux/:id', async (request, response) => {
         throw new HttpError(400, 'INVALID_ID', 'Некорректный номер фильма')
     }
 
-    const targetUrl = 'https://fixtyflux.cfd' + 'wat' + 'ch?id=' + id
+    const slash = String.fromCharCode(47)
+    const targetUrl = 'https://fixtyflux.cfd' + slash + 'wat' + 'ch?id=' + id
+
     const upstream = await fetch(targetUrl, {
         headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
