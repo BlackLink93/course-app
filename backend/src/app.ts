@@ -20,11 +20,7 @@ import {
 export const app = express()
 
 // Защитные заголовки. Заодно убирает X-Powered-By.
-app.use(helmet({
-    frameguard: false,
-    contentSecurityPolicy: false,
-}))
-
+app.use(helmet())
 app.use(cors({
     origin: frontendOrigin,
     methods: ['GET', 'POST'],
