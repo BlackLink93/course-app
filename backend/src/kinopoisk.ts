@@ -10,7 +10,7 @@ async function wikidata<T>(params: Record<string, string>): Promise<T> {
     const query = new URLSearchParams({ format: 'json', ...params })
     const response = await fetchWithTimeout(`${wikidataApiUrl}?${query}`, {
         headers: { Accept: 'application/json', 'User-Agent': 'movie-catalog/1.0' },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(8000),
     })
     if (!response.ok) throw new Error(`Wikidata: код ${response.status}`)
     const body = await response.json() as T & { error?: { code?: string } }
@@ -27,6 +27,38 @@ export function pickKinopoiskId(claims: Claim[]): string | null {
         typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value)) ?? null
 }
 
+// Шаг 2: Поиск по названию и году в самой Wikidata (не требует ключей и не отдаёт 503)
+async function searchWikidataByTitle(titles: string[], year?: number): Promise<string | null> {
+    for (const rawTitle of titles) {
+        const title = rawTitle.trim()
+        if (!title) continue
+        try {
+            const searchQuery = year ? `${title} ${year}` : title
+            const { query } = await wikidata<{ query?: { search?: { title: string }[] } }>({
+                action: 'query',
+                list: 'search',
+                srlimit: '5',
+                srsearch: `${searchQuery} haswbstatement:P2603`,
+            })
+            const entities = (query?.search ?? [])
+                .map((item) => item.title)
+                .filter((id) => /^Q\d+$/.test(id))
+
+            for (const entity of entities) {
+                const { claims } = await wikidata<{ claims?: { P2603?: Claim[] } }>({
+                    action: 'wbgetclaims', entity, property: 'P2603',
+                })
+                const kpId = pickKinopoiskId(claims?.P2603 ?? [])
+                if (kpId) return kpId
+            }
+        } catch {
+            // Пробуем следующее название
+        }
+    }
+    return null
+}
+
+// Шаг 3: Запасной поиск через API Кинопоиска
 async function searchKinopoiskApi(titles: string[], year?: number): Promise<string | null> {
     const apiKey = process.env.KINOPOISK_API_KEY
     if (!apiKey) return null
@@ -43,11 +75,8 @@ async function searchKinopoiskApi(titles: string[], year?: number): Promise<stri
                     'X-API-KEY': apiKey,
                     'Accept': 'application/json',
                 },
-                signal: AbortSignal.timeout(12000),
+                signal: AbortSignal.timeout(10000),
             })
-            console.log('KP_API_DEBUG:', { title, status: response.status, hasKey: Boolean(apiKey) })
-
-
             if (!response.ok) continue
 
             const data = await response.json() as {
@@ -64,7 +93,7 @@ async function searchKinopoiskApi(titles: string[], year?: number): Promise<stri
                 return String(matched.filmId)
             }
         } catch {
-            // Если первый вариант завис или упал — пробуем следующее название
+            // Идём дальше
         }
     }
 
@@ -79,7 +108,7 @@ export async function findKinopoiskId(
     originalTitle?: string
 ): Promise<string | null> {
     return cached(`kinopoisk:${kind}:${tmdbId}`, ttlMs, async () => {
-        // 1. Пробуем Wikidata (в try/catch, чтобы её сбой не ломал второй шаг!)
+        // 1. Точный поиск в Wikidata по номеру TMDB
         try {
             const property = kind === 'movie' ? 'P4947' : 'P4983'
             const { query } = await wikidata<{ query?: { search?: { title: string }[] } }>({
@@ -94,15 +123,17 @@ export async function findKinopoiskId(
                 if (wikiId) return wikiId
             }
         } catch {
-            // Wikidata не ответила вовремя — спокойно идём дальше в API Кинопоиска
+            // Идём дальше
         }
 
-        // 2. Ищем в API Кинопоиска сначала по русскому названию, затем по оригинальному
         const candidates = [title ?? '', originalTitle ?? ''].filter(Boolean)
-        if (candidates.length > 0) {
-            return await searchKinopoiskApi(candidates, year)
-        }
+        if (candidates.length === 0) return null
 
-        return null
+        // 2. Поиск в Wikidata по названию и году (с фильтром haswbstatement:P2603)
+        const wikiByTitle = await searchWikidataByTitle(candidates, year)
+        if (wikiByTitle) return wikiByTitle
+
+        // 3. Запасной вариант через внешний API Кинопоиска
+        return await searchKinopoiskApi(candidates, year)
     })
 }
