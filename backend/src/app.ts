@@ -4,7 +4,7 @@ import cors from 'cors'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { requireUser } from './auth.js'
-import { findMatch, getCatalogDetails, getSeasonEpisodes, searchCatalog } from './catalog.js'
+import { findMatch, getCatalogDetails, getSeasonEpisodes, pickRandomItems, searchCatalog } from './catalog.js'
 import { findKinopoiskId } from './kinopoisk.js'
 import { frontendOrigin, tmdbToken } from './config.js'
 import {
@@ -14,7 +14,7 @@ import {
 import { calculateMediaSummary } from './summary.js'
 import {
     HttpError, isUuid, parseCreateMedia, parseEnrichIds, parseImport,
-    parsePosterIds, parseSearch, parseSummaryKind, parseSummaryYear,
+    parsePosterIds, parseRandomFilter, parseSearch, parseSummaryKind, parseSummaryYear,
 } from './validation.js'
 
 export const app = express()
@@ -105,6 +105,12 @@ app.get('/api/catalog', requireUser, userLimit, async (request, response) => {
     // Без ключа подсказок просто нет.
     const data = tmdbToken ? await searchCatalog(query) : []
     response.status(200).json({ data })
+})
+
+// Случайные фильмы и сериалы из всей кинобазы для «Кино на вечер».
+app.get('/api/catalog/random', requireUser, userLimit, async (request, response) => {
+    const filter = parseRandomFilter(request.query)
+    response.status(200).json({ data: await pickRandomItems(filter) })
 })
 
 // Подробности выбранного варианта.

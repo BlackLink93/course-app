@@ -1,8 +1,9 @@
+import { getPlayer, readPlayerMessage } from './player'
 import { describe, expect, it } from 'vitest'
 import { buildBackup, missingMediaIds, parseCollections } from './backup'
 import { decodeCsv, parseExternalCsv } from './csvImport'
 import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
-import { episodesPatch, getWatched, withEpisodes } from './episodes'
+import { episodesPatch, getWatched, withEpisodes, withProgress } from './episodes'
 import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
 import { formatMinutes, getProgress, plural } from './text'
@@ -217,5 +218,34 @@ describe('episodes', () => {
         expect(withEpisodes({ ...base, episodes: { 2: [3] } }, { episode: 4 }).episodes).toEqual({ 2: [3, 4] })
         expect(withEpisodes(base, { rating: 5 }).episodes).toBeUndefined()
         expect(withEpisodes({ ...base, episodes: { 2: [2] } }, { episode: 3 })).toEqual({ episode: 3 })
+    })
+})
+
+describe('плеер на сайте', () => {
+    const rutube = `https://rutube.ru/video/${'a'.repeat(32)}/`
+    const idle = { time: 0, duration: 0, paused: false, ended: false }
+
+    it('собирает адрес только для трёх сервисов и с нужной секунды', () => {
+        expect(getPlayer(rutube, 600)?.src).toContain('t=600')
+        expect(getPlayer('https://youtu.be/aqz-KE-bpKQ', 60)?.src).toContain('start=60')
+        expect(getPlayer('https://vkvideo.ru/video-1_2', 90)?.src).toContain('t=90s')
+        for (const link of ['https://www.ivi.ru/watch/1', 'https://rutube.ru.evil.com/video/' + 'a'.repeat(32), 'http://rutube.ru/', 'javascript:alert(1)', null]) {
+            expect(getPlayer(link)).toBeNull()
+        }
+    })
+
+    it('понимает сообщения каждого плеера', () => {
+        expect(readPlayerMessage('{"event":"infoDelivery","info":{"currentTime":70,"duration":635,"playerState":2}}', idle))
+            .toEqual({ time: 70, duration: 635, paused: true, ended: false })
+        expect(readPlayerMessage('{"type":"player:currentTime","data":{"time":36.8,"duration":364}}', idle)?.time).toBe(36.8)
+        expect(readPlayerMessage({ event: 'timeupdate', state: 'playing', time: 77, duration: 5500 }, idle)?.time).toBe(77)
+        expect(readPlayerMessage({ event: 'inited', state: 'unstarted', time: 0 }, idle)).toBeNull()
+        expect(readPlayerMessage('мусор', idle)).toBeNull()
+    })
+
+    it('новая серия начинается с нуля', () => {
+        const item = { kind: 'series' as const, status: 'watching' as const, season: 1, episode: 2, seasonEpisodes: 8, episodes: {}, watchUrl: rutube }
+        expect(withProgress(item, { season: 1, episode: 3 }).position).toBeNull()
+        expect('position' in withProgress(item, { favorite: true })).toBe(false)
     })
 })

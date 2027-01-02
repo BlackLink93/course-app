@@ -6,6 +6,7 @@ import { CommandPalette } from '../components/CommandPalette'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { LoadGate } from '../components/LoadGate'
+import { PlayerHost } from '../components/PlayerDialog'
 import { ReturnWatchDialog } from '../components/ReturnWatchDialog'
 import { useTheme } from '../hooks/useTheme'
 import { supabase } from '../lib/supabase'
@@ -117,10 +118,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <footer className="footer">
                 <div className="container">
                     <p className="logo">КиноВечер</p>
-                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы, подборку — ещё и те, кому вы дали ссылку, а общий список — его участники.</p>
+                    <p>Личный каталог фильмов и сериалов. Ваши записи видите только вы, подборку — ещё и те, кому вы дали ссылку, а общий список — его участники. Ссылку на фильм с официального сервиса видит владелец сайта, чтобы сделать её общей.</p>
                 </div>
             </footer>
             {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+            <PlayerHost />
             <ReturnWatchDialog />
             <AlertsKeeper />
         </div>

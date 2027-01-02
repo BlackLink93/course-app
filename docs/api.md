@@ -137,6 +137,16 @@ Backend проверяет токен через Supabase (`getUser`) и обр�
 200 { "data": [ { "id": 1, "kind": "movie", "title": "...", "originalTitle": "...", "year": 2021, "poster": "/abc123.jpg" } ] }
 ```
 
+## GET /api/catalog/random?kind=movie&genre=comedy&minutes=100
+
+Случайные фильмы и сериалы из всей кинобазы TMDB для «Кино на вечер»: уже вышли,
+оценка от 6. Все фильтры необязательные. Пустой список — по фильтрам ничего нет.
+
+```
+200 { "data": [ { "id": 1, "kind": "movie", "title": "...", "year": 2001, "genres": ["comedy"], "description": "..." } ] }
+400 { "error": { "code": "VALIDATION_ERROR", "message": "Проверьте фильтры" } }
+```
+
 ## GET /api/catalog/movie/:id и /api/catalog/series/:id
 
 Подробности варианта: дополнительно `genre`, `description`, `runtime`

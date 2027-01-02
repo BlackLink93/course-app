@@ -50,6 +50,14 @@ export function withEpisodes(item: SeriesState, patch: MediaPatch): MediaPatch {
     return { ...patch, episodes: setSeason(watched, season, [...kept, ...added]) }
 }
 
+// Правка записи целиком: галочки идут за номером серии, а минута новой серии или новой ссылки начинается с нуля.
+export function withProgress(item: SeriesState & Pick<MediaItem, 'watchUrl'>, patch: MediaPatch): MediaPatch {
+    const next = withEpisodes(item, patch)
+    const moved = item.kind === 'series' && patch.position === undefined &&
+        (['season', 'episode', 'watchUrl'] as const).some((name) => patch[name] !== undefined && patch[name] !== item[name])
+    return moved ? { ...next, position: null } : next
+}
+
 export function countWatched(episodes: WatchedEpisodes): number {
     return Object.values(episodes).reduce((sum, list) => sum + list.length, 0)
 }

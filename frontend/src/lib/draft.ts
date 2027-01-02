@@ -19,6 +19,7 @@ export function plannedDraft(details: CatalogDetails, fallbackGenre: string, not
         seasonEpisodes: details.seasons[1] ?? null,
         tmdbPoster: details.poster,
         tmdbId: details.id,
+        sourceId: details.kinopoiskId,
         tmdbRating: details.tmdbRating,
         director: details.director,
         cast: details.cast,

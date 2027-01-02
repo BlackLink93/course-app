@@ -7,7 +7,7 @@ process.env.FRONTEND_ORIGIN ??= 'https://site.example'
 process.env.TMDB_TOKEN = 'secret'
 const {
     findPoster, findRecommendations, findTrailer, getCatalogDetails,
-    getSeasonEpisodes, getSeriesReleases, pickMatch, pickTrailer, searchCatalog, shorten,
+    getSeasonEpisodes, getSeriesReleases, pickMatch, pickRandomItems, pickTrailer, searchCatalog, shorten,
 } = await import('./catalog.js')
 const { clearCache } = await import('./cache.js')
 const { findKinopoiskId, pickKinopoiskId } = await import('./kinopoisk.js')
@@ -48,6 +48,25 @@ test('поиск собирает все страницы без повторо�
     const found = await searchCatalog('люди икс')
     assert.deepEqual(pages, [1, 2, 3, 4, 5])
     assert.deepEqual(found.map((entry) => entry.id), [1, 10, 20, 40, 50])
+})
+
+test('случайный выбор передаёт фильтры в TMDB и не падает без жанра у сериалов', async (t) => {
+    clearCache()
+    const calls: URL[] = []
+    t.mock.method(globalThis, 'fetch', async (input: string) => {
+        calls.push(new URL(input))
+        return Response.json({ total_pages: 1, results: [
+            { id: 3, title: 'Комедия', release_date: '2001-01-01', genre_ids: [35, 18], overview: 'О чём' },
+        ] })
+    })
+    const [found] = await pickRandomItems({ kind: 'movie', genre: 'comedy', minutes: 100 })
+    assert.equal(calls[0].pathname, '/3/discover/movie')
+    assert.equal(calls[0].searchParams.get('with_genres'), '35')
+    assert.equal(calls[0].searchParams.get('with_runtime.lte'), '100')
+    assert.deepEqual([found.id, found.genres, found.description], [3, ['comedy', 'drama'], 'О чём'])
+    assert.deepEqual(await pickRandomItems({ kind: 'series', genre: 'horror', minutes: null }), [])
+    // Без вида «ужасы» находятся среди фильмов.
+    assert.equal((await pickRandomItems({ kind: null, genre: 'horror', minutes: null }))[0].kind, 'movie')
 })
 
 test('ответы кинобазы, кэш, прямой tmdb_id, титры и рекомендации', async (t) => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { useGenres } from '../hooks/useGenres'
-import { getWatched, withEpisodes } from '../lib/episodes'
+import { getWatched, withProgress } from '../lib/episodes'
 import { errorText } from '../lib/text'
 import { wakeServer } from '../services/api'
 import {
@@ -133,7 +133,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
 
         async function update(id: string, patch: MediaPatch) {
             const old = items.find((entry) => entry.id === id)
-            const item = await updateMediaEntry(id, old ? withEpisodes(old, patch) : patch)
+            const item = await updateMediaEntry(id, old ? withProgress(old, patch) : patch)
             replace(item)
             if ('watchUrl' in patch) refreshSharedLinks()
             return item
@@ -235,6 +235,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
             posterLinks,
             sharedLinks,
             canShareLinks,
+            refreshSharedLinks,
             reload: () => {
                 setLoad({ status: 'loading' })
                 setAttempt((value) => value + 1)

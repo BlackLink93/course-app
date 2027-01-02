@@ -581,6 +581,14 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; bac
 .details-notes h2 { margin-bottom: 8px; }
 .details-notes p { max-width: 70ch; white-space: pre-line; }
 
+/* Ссылки пользователей */
+.count { display: inline-grid; min-width: 26px; height: 26px; place-items: center; margin-left: 10px; padding-inline: 7px; border-radius: 13px; background: var(--primary); color: #fff; font-size: 14px; }
+.link-requests { display: grid; width: 100%; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.link-requests li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.link-requests li > span:first-child { display: grid; gap: 4px; }
+.link-approved { width: 100%; }
+.link-approved summary { cursor: pointer; }
+
 /* Кино на вечер */
 main:has(.hero-tall) { display: grid; padding-bottom: 0; }
 .hero-tall { display: grid; align-items: center; }
@@ -598,6 +606,8 @@ main:has(.hero-tall) { display: grid; padding-bottom: 0; }
 }
 .tonight-choice { display: grid; width: 280px; justify-items: center; gap: 10px; text-align: center; animation: reveal .5s cubic-bezier(.2, .8, .3, 1.1); }
 .tonight-choice .poster { width: 100%; box-shadow: 0 20px 60px rgb(0 0 0 / 60%); }
+.tonight-choice .actions { position: relative; justify-content: center; }
+.tonight-about { max-width: 340px; font-size: 14px; }
 .tonight-choice h2, .tonight-choice p, .tonight-choice .button { position: relative; }
 .ticket { display: grid; width: 280px; place-content: center; justify-items: center; gap: 12px; border: 2px dashed rgb(255 217 168 / 55%); border-radius: var(--radius); background: rgb(42 26 32 / 55%); color: var(--light); aspect-ratio: 2 / 3; }
 @keyframes reveal { from { opacity: 0; transform: translateY(24px) scale(.92) rotate(-3deg); } }
@@ -647,6 +657,9 @@ main:has(.hero-tall) { display: grid; padding-bottom: 0; }
 /* Окна и уведомления */
 dialog { width: min(100% - 32px, 480px); padding: 0; border: 0; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); color: var(--text); }
 dialog::backdrop { background: rgb(22 10 14 / 70%); }
+/* Окно с фильмом: ширину ограничиваем ещё и высотой экрана, чтобы кнопки были видны. */
+.dialog-wide { width: min(100% - 24px, 1120px, (100vh - 250px) * 1.78 + 68px); min-width: min(100% - 24px, 420px); }
+.dialog-wide .trailer-screen iframe { min-height: 0; }
 .dialog-body { display: grid; gap: 18px; padding: 24px; }
 .hero dialog { color: var(--text); }
 .hero dialog p, .hero dialog .hint { color: var(--muted); }

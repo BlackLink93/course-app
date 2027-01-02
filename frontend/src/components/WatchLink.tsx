@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { kinopoiskUrl } from '../lib/kinopoisk'
+import { getPlayer, openPlayer } from '../lib/player'
 import { startWatchSession } from '../lib/watchSession'
 import { setWatchService, useWatchService, watchServices } from '../lib/watchService'
 import { isSafeUrl } from '../lib/watchUrl'
@@ -40,6 +41,7 @@ export function KinopoiskLink({ item, className }: LinkProps) {
 }
 
 // «Смотреть» открывает свою ссылку, потом общую от владельца сайта, а без них — поиск фильма на выбранном сервисе.
+// RUTUBE, VK Видео и YouTube открываются в окошке на сайте, остальное — в новой вкладке.
 // Если сервис ещё не выбран, спрашиваем один раз.
 export function WatchLink({ item, className }: LinkProps) {
     const handleClick = useStartWatching(item)
@@ -51,6 +53,14 @@ export function WatchLink({ item, className }: LinkProps) {
     const link = own ?? (isSafeUrl(shared) ? shared : null)
     const label = <><Icon name="play" size={18} /> Смотреть</>
 
+    if (link && getPlayer(link)) {
+        return (
+            <button type="button" title="Откроется здесь, на сайте" className={`button ${className}`}
+                onClick={() => openPlayer({ mediaId: item.id, url: link })}>
+                {label}
+            </button>
+        )
+    }
     if (link || service) {
         return (
             <a href={link ?? service?.url(item)} target="_blank" rel="noopener noreferrer"

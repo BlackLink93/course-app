@@ -252,6 +252,22 @@ export function parseSearch(value: unknown): string {
     return query
 }
 
+// Фильтры случайного выбора: ?kind=movie&genre=comedy&minutes=100. Любой можно не указывать.
+export function parseRandomFilter(query: Record<string, unknown>) {
+    const { kind, genre, minutes } = query
+    const validKind = kind === undefined || kind === 'movie' || kind === 'series'
+    const validGenre = genre === undefined || (typeof genre === 'string' && /^[a-z-]{2,30}$/.test(genre))
+    const validMinutes = minutes === undefined || (typeof minutes === 'string' && /^[1-9]\d{0,2}$/.test(minutes))
+    if (!validKind || !validGenre || !validMinutes) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'Проверьте фильтры')
+    }
+    return {
+        kind: (kind ?? null) as 'movie' | 'series' | null,
+        genre: (genre ?? null) as string | null,
+        minutes: minutes ? Number(minutes) : null,
+    }
+}
+
 export const maxImportItems = 500
 
 // В копиях от 30.12.2026 была отдельная ссылка на видео. Теперь ссылка одна — watchUrl.

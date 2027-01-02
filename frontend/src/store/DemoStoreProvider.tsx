@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createDemoCollections, createDemoItems, demoGenres } from '../lib/demoData'
-import { withEpisodes } from '../lib/episodes'
+import { withProgress } from '../lib/episodes'
 import type { Collection, CollectionDraft, MediaDraft, MediaItem, MediaPatch } from '../types/media'
 import { StoreContext } from './context'
 import type { Store, ToastKind } from './context'
@@ -98,7 +98,7 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             if (!item) throw new Error('Запись не найдена.')
             const updated: MediaItem = {
                 ...item,
-                ...withEpisodes(item, patch),
+                ...withProgress(item, patch),
                 genreName: genreMap.get(patch.genre ?? item.genre) ?? item.genreName,
                 updatedAt: now,
             }
@@ -206,6 +206,7 @@ export function DemoStoreProvider({ onExit, children }: { onExit: () => void; ch
             posterLinks,
             sharedLinks: {},
             canShareLinks: false,
+            refreshSharedLinks: () => undefined,
             reload: () => {
                 changeItems(createDemoItems)
                 changeCollections(createDemoCollections)

@@ -457,13 +457,15 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                         onChange={(event) => setDraft({ ...draft, watchUrl: event.target.value })} />
                     {shown.watchUrl && <span className="field-error">{shown.watchUrl}</span>}
                     <span className="hint">
-                        {!canShareLinks || !watchUrl
-                            ? `Необязательно. Если вставить, «Смотреть» откроет её вместо поиска на вашем сервисе.${canShareLinks ? ' Ссылку на официальный сервис получат все пользователи.' : ''}`
+                        {!watchUrl
+                            ? `Необязательно. RUTUBE, VK Видео и YouTube откроются прямо на сайте и запомнят минуту.${canShareLinks ? ' Ссылку на официальный сервис получат все пользователи.' : ''}`
                             : !isShareableUrl(watchUrl)
                                 ? 'Эту ссылку увидите только вы: этого сайта нет в списке официальных сервисов.'
                                 : draft.tmdbId === null
-                                    ? 'Чтобы ссылку получили все, выберите фильм из подсказки в поле «Название».'
-                                    : 'Эту ссылку получат все, у кого есть этот фильм.'}
+                                    ? !canShareLinks ? 'Эту ссылку увидите только вы.' : 'Чтобы ссылку получили все, выберите фильм из подсказки в поле «Название».'
+                                    : canShareLinks
+                                        ? 'Эту ссылку получат все, у кого есть этот фильм.'
+                                        : isDemo ? 'Эту ссылку увидите только вы.' : 'Ссылку увидит владелец сайта. Если одобрит, её получат все, у кого есть этот фильм.'}
                     </span>
                 </label>
 

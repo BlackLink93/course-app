@@ -20,7 +20,7 @@ export type MediaItem = {
     note: string // личное впечатление
     watchedOn: string | null // день просмотра, 2026-12-29
     runtime: number | null // длительность фильма или серии, минуты
-    position: number | null // на какой минуте остановился (для фильма)
+    position: number | null // на какой минуте остановился в фильме или текущей серии
     season: number | null
     episode: number | null // последняя просмотренная серия сезона
     seasonEpisodes: number | null // сколько серий в сезоне

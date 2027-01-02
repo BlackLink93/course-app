@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { AlertsSettings } from '../components/AlertsSettings'
 import { DeleteAccount } from '../components/DeleteAccount'
 import { Dialog } from '../components/Dialog'
+import { LinkRequests } from '../components/LinkRequests'
 import { useSlow } from '../hooks/useSlow'
 import { useTheme } from '../hooks/useTheme'
 import { authErrorText, minPasswordLength } from '../lib/authErrors'
@@ -262,7 +263,7 @@ export function SettingsPage() {
 
             <section>
                 <h2>Где смотреть</h2>
-                <p>Кнопка «Смотреть» откроет поиск фильма на этом сервисе. Если у фильма есть ваша ссылка, откроется она.</p>
+                <p>Кнопка «Смотреть» откроет поиск фильма на этом сервисе. Если у фильма есть ссылка, откроется она: RUTUBE, VK Видео и YouTube — в окошке на сайте, остальное — в новой вкладке.</p>
                 <div className="chips chips-wrap" role="group" aria-label="Где смотреть">
                     {watchServices.map(({ id, name }) => (
                         <button key={id} type="button" aria-pressed={service?.id === id} onClick={() => setWatchService(id)}>{name}</button>
@@ -270,6 +271,8 @@ export function SettingsPage() {
                 </div>
                 <p className="hint">Есть ли фильм на сервисе, сайт заранее не знает. Выбор хранится на этом устройстве.</p>
             </section>
+
+            <LinkRequests />
 
             {!isDemo && <AlertsSettings />}
 

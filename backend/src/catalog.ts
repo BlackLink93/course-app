@@ -138,6 +138,65 @@ export async function searchCatalog(query: string): Promise<CatalogItem[]> {
     })
 }
 
+// Наши жанры → жанры TMDB. У сериалов часть жанров объединена, а ужасов и мелодрам в списке нет.
+const discoverGenres: Record<Kind, Record<string, string>> = {
+    movie: {
+        animation: '16', action: '28', adventure: '12', comedy: '35', crime: '80', documentary: '99',
+        drama: '18', family: '10751', fantasy: '14', history: '36', horror: '27', detective: '9648',
+        romance: '10749', 'sci-fi': '878', thriller: '53', war: '10752',
+    },
+    series: {
+        animation: '16', action: '10759', adventure: '10759', comedy: '35', crime: '80', documentary: '99',
+        drama: '18', family: '10751|10762', fantasy: '10765', detective: '9648', 'sci-fi': '10765', war: '10768',
+    },
+}
+
+export type RandomItem = CatalogItem & { genres: string[]; description: string }
+export type RandomFilter = { kind: Kind | null; genre: string | null; minutes: number | null }
+
+function shuffle<T>(items: T[]): T[] {
+    const copy = [...items]
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[copy[i], copy[j]] = [copy[j], copy[i]]
+    }
+    return copy
+}
+
+// Случайные фильмы и сериалы из всей кинобазы: уже вышли, с оценкой от 6 и достаточным числом голосов.
+export async function pickRandomItems({ kind, genre, minutes }: RandomFilter): Promise<RandomItem[]> {
+    const kinds: Kind[] = kind ? [kind] : shuffle<Kind>(['movie', 'series'])
+    for (const current of kinds) {
+        const genreId = genre ? discoverGenres[current][genre] : undefined
+        if (genre && !genreId) continue
+        const params: Record<string, string> = {
+            include_adult: 'false',
+            sort_by: 'popularity.desc',
+            'vote_average.gte': '6',
+            'vote_count.gte': current === 'movie' ? '300' : '100',
+            [current === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte']: new Date().toISOString().slice(0, 10),
+            ...(genreId && { with_genres: genreId }),
+            ...(minutes && { 'with_runtime.gte': '1', 'with_runtime.lte': String(minutes) }),
+        }
+        type Page = { results: (TmdbItem & { genre_ids?: number[]; overview?: string })[]; total_pages?: number }
+        const load = (page: number) => cached(`discover:${current}:${genre}:${minutes}:${page}`, releasesTtlMs,
+            () => request<Page>(`/discover/${current === 'movie' ? 'movie' : 'tv'}`, { ...params, page: String(page) }))
+        const first = await load(1)
+        // TMDB отдаёт не больше 500 страниц.
+        const page = 1 + Math.floor(Math.random() * Math.min(first.total_pages ?? 1, 500))
+        const { results } = page > 1 ? await load(page) : first
+        const found = results
+            .map((item) => ({
+                ...toItem(item, current),
+                genres: [...new Set((item.genre_ids ?? []).map((id) => genres[id]).filter(Boolean))],
+                description: shorten(item.overview ?? '', 300),
+            }))
+            .filter((item) => item.title !== '')
+        if (found.length > 0) return shuffle(found)
+    }
+    return []
+}
+
 // Описание до 500 символов, по возможности целыми предложениями.
 export function shorten(text: string, limit = 500): string {
     const value = text.trim()

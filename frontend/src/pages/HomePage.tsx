@@ -4,6 +4,7 @@ import { ContinueCard } from '../components/ContinueCard'
 import { GoalCard } from '../components/GoalCard'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
+import { LinkRequests } from '../components/LinkRequests'
 import { MediaCard } from '../components/MediaCard'
 import { Poster } from '../components/Poster'
 import { ReleasesBlock } from '../components/ReleasesBlock'
@@ -109,10 +110,8 @@ export function HomePage() {
                                 : `В планах ${planned.length}, начато ${watching.length}, просмотрено ${watchedCount}. Не можете выбрать — доверьтесь случаю.`}
                         </p>
                         <div className="actions">
-                            {planned.length > 0 && (
-                                <Link to="/tonight" className="button button-hot"><Icon name="dice" /> Выбрать за меня</Link>
-                            )}
-                            <Link to="/media/new" className={planned.length > 0 ? 'button button-glass' : 'button button-hot'}>
+                            <Link to="/tonight" className="button button-hot"><Icon name="dice" /> Выбрать за меня</Link>
+                            <Link to="/media/new" className="button button-glass">
                                 <Icon name="plus" /> Добавить
                             </Link>
                         </div>
@@ -121,6 +120,7 @@ export function HomePage() {
                 </div>
             </section>
 
+            <LinkRequests home />
             <ReleasesBlock />
 
             {watching.length > 0 && (

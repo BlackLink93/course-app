@@ -44,6 +44,17 @@ export function searchCatalog(query: string): Promise<CatalogItem[]> {
     return apiFetch(`/api/catalog?${new URLSearchParams({ q: query })}`)
 }
 
+export type RandomItem = CatalogItem & { genres: string[]; description: string }
+
+// Пачка случайных вариантов из всей кинобазы.
+export function getRandomItems(filter: { kind: string; genre: string; minutes: number }): Promise<RandomItem[]> {
+    const query = new URLSearchParams()
+    if (filter.kind) query.set('kind', filter.kind)
+    if (filter.genre) query.set('genre', filter.genre)
+    if (filter.minutes) query.set('minutes', String(filter.minutes))
+    return apiFetch(`/api/catalog/random?${query}`)
+}
+
 export function getCatalogDetails(kind: MediaKind, id: number): Promise<CatalogDetails> {
     return apiFetch(`/api/catalog/${kind}/${id}`)
 }

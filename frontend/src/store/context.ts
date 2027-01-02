@@ -20,6 +20,7 @@ export type Store = {
     // Ссылки на просмотр, общие для всех, и может ли этот человек их давать.
     sharedLinks: Record<string, string>
     canShareLinks: boolean
+    refreshSharedLinks: () => void
     reload: () => void
     create: (draft: MediaDraft, poster: Blob | null) => Promise<MediaItem>
     update: (id: string, patch: MediaPatch) => Promise<MediaItem>
