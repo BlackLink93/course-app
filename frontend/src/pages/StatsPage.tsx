@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { GoalCard } from '../components/GoalCard'
 import { Icon } from '../components/Icon'
 import { useSlow } from '../hooks/useSlow'
-import { calculateLocalStats } from '../lib/demoData'
 import { errorText, formatDate, formatMinutes, plural } from '../lib/text'
 import { downloadWrappedImage } from '../lib/wrappedExport'
 import { getStats } from '../services/stats'
 import type { MediaStats, StatsKind } from '../services/stats'
-import { useStore } from '../store/context'
 
 type Result =
     | { key: string; status: 'success'; data: MediaStats }
@@ -225,20 +223,13 @@ function StatsView({ data, kind, year }: { data: MediaStats; kind: StatsKind; ye
 }
 
 export function StatsPage() {
-    const { isDemo, items, genres } = useStore()
     const [kind, setKind] = useState<StatsKind>('all')
     const [year, setYear] = useState<number | null>(null)
     const [attempt, setAttempt] = useState(0)
     const [result, setResult] = useState<Result | null>(null)
     const key = `${kind}:${year ?? 'all'}:${attempt}`
 
-    const demoData = useMemo(
-        () => isDemo ? calculateLocalStats(items, genres, kind, year) : null,
-        [isDemo, items, genres, kind, year],
-    )
-
     useEffect(() => {
-        if (isDemo) return
         const requestKey = `${kind}:${year ?? 'all'}:${attempt}`
         let active = true
         getStats(kind, year)
@@ -247,11 +238,9 @@ export function StatsPage() {
                 if (active) setResult({ key: requestKey, status: 'error', message: errorText(error, 'Не удалось посчитать.') })
             })
         return () => { active = false }
-    }, [kind, year, attempt, isDemo])
+    }, [kind, year, attempt])
 
-    const current = isDemo && demoData
-        ? { key, status: 'success' as const, data: demoData }
-        : result?.key === key ? result : null
+    const current = result?.key === key ? result : null
     const slow = useSlow(current === null)
     const availableYears = current?.status === 'success' ? current.data.years : []
 

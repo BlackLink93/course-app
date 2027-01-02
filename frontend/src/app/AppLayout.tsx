@@ -13,13 +13,14 @@ import { useTheme } from '../hooks/useTheme'
 import { supabase } from '../lib/supabase'
 import { useStore } from '../store/context'
 
-const links: { to: string; name: string; icon: IconName }[] = [
+// account — разделы личного кабинета, в демо их не показываем.
+const links: { to: string; name: string; icon: IconName; account?: boolean }[] = [
     { to: '/', name: 'Главная', icon: 'home' },
     { to: '/media', name: 'Каталог', icon: 'film' },
     { to: '/tonight', name: 'На вечер', icon: 'dice' },
     { to: '/lists', name: 'Вместе', icon: 'users' },
-    { to: '/stats', name: 'Статистика', icon: 'chart' },
-    { to: '/settings', name: 'Настройки', icon: 'settings' },
+    { to: '/stats', name: 'Статистика', icon: 'chart', account: true },
+    { to: '/settings', name: 'Настройки', icon: 'settings', account: true },
 ]
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -90,7 +91,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <div className="container header-inner">
                     <Link to="/" className="logo">КиноВечер</Link>
                     <nav aria-label="Основное меню">
-                        {links.map((link) => (
+                        {links.filter((link) => !isDemo || !link.account).map((link) => (
                             <NavLink key={link.to} to={link.to} end={link.to === '/'}>
                                 <Icon name={link.icon} /><span>{link.name}</span>
                             </NavLink>

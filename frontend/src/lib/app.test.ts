@@ -2,7 +2,7 @@ import { getPlayer, readPlayerMessage } from './player'
 import { describe, expect, it } from 'vitest'
 import { buildBackup, missingMediaIds, parseCollections } from './backup'
 import { decodeCsv, parseExternalCsv } from './csvImport'
-import { calculateLocalStats, createDemoItems, demoGenres } from './demoData'
+import { createDemoItems } from './demoData'
 import { episodesPatch, getWatched, withEpisodes, withProgress } from './episodes'
 import { extractKinopoiskId, kinopoiskUrl } from './kinopoisk'
 import { pickReleases, releaseWhen } from './releases'
@@ -80,21 +80,6 @@ describe('parseExternalCsv', () => {
 
     it('rejects CSV without a title column', () => {
         expect(() => parseExternalCsv('Foo,Bar\n1,2')).toThrow(/названием/i)
-    })
-})
-
-describe('calculateLocalStats', () => {
-    it('computes series stats, vsTmdb comparison, days heatmap, and year filter', () => {
-        const items = createDemoItems()
-        const all = calculateLocalStats(items, demoGenres, 'all')
-        expect(all.watched).toBeGreaterThan(0)
-        expect(all.seriesEpisodes).toBeGreaterThan(0)
-        expect(all.vsTmdb.count).toBeGreaterThan(0)
-        expect(Object.keys(all.days).length).toBeGreaterThan(0)
-        expect(all.years.length).toBeGreaterThan(0)
-
-        const seriesOnly = calculateLocalStats(items, demoGenres, 'series')
-        expect(seriesOnly.seriesMinutes).toBeGreaterThan(0)
     })
 })
 

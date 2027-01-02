@@ -31,7 +31,7 @@ export function WatchLink({ item, className }: LinkProps) {
     const handleClick = () => startWatchSession(item)
     const service = useWatchService()
     const [choosing, setChoosing] = useState(false)
-    const { sharedLinks } = useStore()
+    const { isDemo, sharedLinks } = useStore()
     const own = isSafeUrl(item.watchUrl) ? item.watchUrl : null
     const shared = sharedLinks[sharedKey(item)] ?? null
     const auto = resolveWatchUrl(item)
@@ -61,7 +61,7 @@ export function WatchLink({ item, className }: LinkProps) {
             <button type="button" className={`button ${className}`} onClick={() => setChoosing(true)}>{label}</button>
             {choosing && (
                 <Dialog title="Где будете смотреть?" onClose={() => setChoosing(false)}>
-                    <p>Сайт запомнит выбор и будет открывать поиск фильма на этом сервисе. Изменить можно в настройках.</p>
+                    <p>Сайт запомнит выбор и будет открывать поиск фильма на этом сервисе.{!isDemo && ' Изменить можно в настройках.'}</p>
                     <div className="actions">
                         {watchServices.map(({ id, name, url }) => (
                             <a key={id} href={url(item)} target="_blank" rel="noopener noreferrer"

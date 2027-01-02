@@ -7,20 +7,18 @@ import { Dialog } from '../components/Dialog'
 import { useSlow } from '../hooks/useSlow'
 import { useTheme } from '../hooks/useTheme'
 import { authErrorText, minPasswordLength } from '../lib/authErrors'
-import { buildBackup, entryKey, missingMediaIds, parseCollections } from '../lib/backup'
+import { buildBackup, missingMediaIds, parseCollections } from '../lib/backup'
 import type { SavedCollection } from '../lib/backup'
 import { decodeCsv, parseExternalCsv } from '../lib/csvImport'
 import { supabase } from '../lib/supabase'
 import { errorText, plural, today } from '../lib/text'
 import { setWatchService, useWatchService, watchServices } from '../lib/watchService'
-import { emptyMedia } from '../lib/emptyMedia'
 import { enrichEntries, findPosters } from '../services/catalog'
 import {
-    addManyToCollection, createCollection as createSavedCollection, getCollections,
+    addManyToCollection, createCollection, getCollections,
 } from '../services/collections'
 import { getMediaEntries, importMedia } from '../services/media'
 import { useStore } from '../store/context'
-import type { Collection, MediaDraft } from '../types/media'
 
 const maxBackupBytes = 20 * 1024 * 1024
 const chunkSize = 500
@@ -67,8 +65,7 @@ function PasswordForm() {
 
 export function SettingsPage() {
     const {
-        isDemo, items, collections, genres, email, reload, create, clearAll,
-        createCollection, toggleCollectionItem, notify,
+        items, collections, genres, email, reload, clearAll, notify,
     } = useStore()
     const { theme, setTheme } = useTheme()
     const service = useWatchService()
@@ -100,7 +97,7 @@ export function SettingsPage() {
         const byName = new Map(current.map((col) => [col.name.toLowerCase(), col]))
         for (const entry of saved) {
             const key = entry.name.toLowerCase()
-            const target = byName.get(key) ?? await createSavedCollection(entry)
+            const target = byName.get(key) ?? await createCollection(entry)
             const ids = missingMediaIds(entry, allItems, target.mediaIds)
             await addManyToCollection(target.id, ids)
             byName.set(key, { ...target, mediaIds: [...target.mediaIds, ...ids] })
@@ -108,38 +105,9 @@ export function SettingsPage() {
         return saved.length
     }
 
-    async function importDemo(records: unknown[], saved: SavedCollection[], label?: string) {
-        const all = [...items]
-        const known = new Set(all.map(entryKey))
-        let created = 0
-        for (const entry of records.slice(0, 100)) {
-            // В старой копии части полей нет: без них страницы сломаются.
-            const draft = { ...emptyMedia, ...(entry as Partial<MediaDraft>) }
-            if (known.has(entryKey(draft))) continue
-            const item = await create(draft, null)
-            known.add(entryKey(item))
-            all.push(item)
-            created += 1
-        }
-        const byName = new Map<string, Collection>(collections.map((col) => [col.name.toLowerCase(), col]))
-        for (const entry of saved) {
-            const key = entry.name.toLowerCase()
-            const target = byName.get(key) ?? await createCollection(entry)
-            const ids = missingMediaIds(entry, all, target.mediaIds)
-            for (const id of ids) await toggleCollectionItem(target.id, id, true)
-            byName.set(key, { ...target, mediaIds: [...target.mediaIds, ...ids] })
-        }
-        notify('success', `${label ? `${label}: добавлено` : 'Добавлено'}: ${created}`,
-            saved.length > 0 ? `Подборок в файле: ${saved.length}` : undefined)
-    }
-
     async function importRecords(records: unknown[], label?: string, saved: SavedCollection[] = []) {
         let created = 0
         let skipped = 0
-        if (isDemo) {
-            await importDemo(records, saved, label)
-            return
-        }
         try {
             for (let from = 0; from < records.length; from += chunkSize) {
                 const result = await importMedia(records.slice(from, from + chunkSize))
@@ -249,7 +217,7 @@ export function SettingsPage() {
     return (
         <section className="container section settings">
             <h1>Настройки</h1>
-            <p className="hint">{isDemo ? 'Демо-режим (данные хранятся локально в браузере)' : `Вы вошли как ${email}`}</p>
+            <p className="hint">Вы вошли как {email}</p>
 
             <section>
                 <h2>Оформление</h2>
@@ -271,18 +239,16 @@ export function SettingsPage() {
                 <p className="hint">Есть ли фильм на сервисе, сайт заранее не знает. Выбор хранится на этом устройстве.</p>
             </section>
 
-            {!isDemo && <AlertsSettings />}
+            <AlertsSettings />
 
             <section>
                 <h2>Постеры и данные TMDB</h2>
                 <p>
-                    {isDemo
-                        ? 'В демо-режиме используются встроенные иллюстрации по жанрам. Поиск постеров и метаданных в TMDB доступен после входа.'
-                        : needsEnrich.length === 0 && withoutPoster.length === 0
-                            ? 'У всех записей есть постеры и полные метаданные из TMDB.'
-                            : `Без постера: ${withoutPoster.length}. Неполные данные TMDB (режиссёр, актёры, рейтинг): ${needsEnrich.length}.`}
+                    {needsEnrich.length === 0 && withoutPoster.length === 0
+                        ? 'У всех записей есть постеры и полные метаданные из TMDB.'
+                        : `Без постера: ${withoutPoster.length}. Неполные данные TMDB (режиссёр, актёры, рейтинг): ${needsEnrich.length}.`}
                 </p>
-                {!isDemo && (withoutPoster.length > 0 || needsEnrich.length > 0) && (
+                {(withoutPoster.length > 0 || needsEnrich.length > 0) && (
                     <div className="actions">
                         {needsEnrich.length > 0 && (
                             <button type="button" className="button button-outline" disabled={enriching || searching}
@@ -335,25 +301,18 @@ export function SettingsPage() {
                 {slow && <p role="status" className="hint">Сервер просыпается, это может занять около минуты…</p>}
             </section>
 
-            {!isDemo && (
-                <section>
-                    <h2>Безопасность</h2>
-                    {params.has('reset') && <p>Вы перешли по ссылке из письма. Придумайте новый пароль.</p>}
-                    <PasswordForm />
-                    <p>Заходили с чужого устройства? Завершите все сеансы сразу, потом войдите заново.</p>
-                    <button type="button" className="button button-outline" onClick={() => void signOutEverywhere()}>
-                        Выйти на всех устройствах
-                    </button>
-                </section>
-            )}
+            <section>
+                <h2>Безопасность</h2>
+                {params.has('reset') && <p>Вы перешли по ссылке из письма. Придумайте новый пароль.</p>}
+                <PasswordForm />
+                <p>Заходили с чужого устройства? Завершите все сеансы сразу, потом войдите заново.</p>
+                <button type="button" className="button button-outline" onClick={() => void signOutEverywhere()}>
+                    Выйти на всех устройствах
+                </button>
+            </section>
 
             <section>
                 <h2>Данные каталога</h2>
-                {isDemo && (
-                    <button type="button" className="button button-outline" onClick={() => { reload(); notify('info', 'Демо-каталог восстановлен') }}>
-                        Восстановить исходный демо-каталог
-                    </button>
-                )}
                 <p className="hint">Удалит все фильмы, сериалы, подборки и загруженные постеры без возможности отмены.</p>
                 <button type="button" className="button button-danger" disabled={items.length === 0}
                     onClick={() => setConfirmClear(true)}>
@@ -361,7 +320,7 @@ export function SettingsPage() {
                 </button>
             </section>
 
-            {!isDemo && <DeleteAccount />}
+            <DeleteAccount />
 
             {confirmClear && (
                 <Dialog title="Очистить весь каталог?" onClose={() => setConfirmClear(false)}>
