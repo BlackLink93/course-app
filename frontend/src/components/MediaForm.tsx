@@ -115,28 +115,37 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
     const twin = title === '' ? undefined : items.find((other) => other.id !== item?.id &&
         other.title.toLowerCase() === title && other.kind === draft.kind)
 
-    // Заполняет форму данными из кинобазы. Своё описание не заменяет.
-    async function chooseSuggestion(choice: CatalogItem) {
+
+    // Заполняет форму данными из кинобазы.
+    const chooseSuggestion = async (suggestion: CatalogItem) => {
         setSearch('')
         setFilling(true)
-        setPosterError('')
         try {
-            const found = await getCatalogDetails(choice.kind, choice.id)
-            const season = Number(numbers.season || 1)
-            const primary = found.genre ?? draft.genre
-            const extraGenres = found.genres.filter((id) => id !== primary).slice(0, 5)
+            setDraft((current) => ({
+                ...current,
+                title: suggestion.title.slice(0, 150),
+                originalTitle: suggestion.originalTitle.slice(0, 150) || '',
+                kind: suggestion.kind,
+                description: '',
+                director: '',
+                cast: '',
+                watchUrl: '',
+                sourceId: null,
+            }))
+
+            const found = await getCatalogDetails(suggestion.kind, suggestion.id)
+            const [primary = draft.genre, ...extraGenres] = found.genres
             setDraft((current) => ({
                 ...current,
                 title: found.title.slice(0, 150),
                 originalTitle: found.originalTitle.slice(0, 150) || '',
                 kind: found.kind,
                 genre: primary,
-                extraGenres: extraGenres.length > 0 ? extraGenres : [],
+                extraGenres: extraGenres.slice(0, 5),
                 description: found.description || '',
                 tmdbPoster: found.poster ?? null,
                 tmdbId: found.id,
                 sourceId: found.kinopoiskId,
-                // Перезаписываем ссылку на новую (если found.kinopoiskId найден — подставится она, если нет — очистится)
                 watchUrl: resolveWatchUrl({ watchUrl: null, sourceId: found.kinopoiskId }) ?? '',
                 tmdbRating: found.tmdbRating ?? null,
                 director: found.director || '',
@@ -147,7 +156,8 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
                 ...current,
                 year: found.year ? String(found.year) : current.year,
                 runtime: found.runtime ? String(found.runtime) : current.runtime,
-                seasonEpisodes: String(found.seasons[season] ?? current.seasonEpisodes),
+                seasonEpisodes: String(found.seasons[Number(numbers.season) || 1] ?? current.seasonEpisodes),
+
             }))
         } catch (error: unknown) {
             setPosterError(errorText(error, 'Не удалось получить данные о фильме.'))
@@ -155,6 +165,8 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
             setFilling(false)
         }
     }
+
+
 
     async function choosePoster(file: Blob | undefined | null) {
         if (!file) return

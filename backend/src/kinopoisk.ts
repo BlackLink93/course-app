@@ -10,7 +10,7 @@ async function wikidata<T>(params: Record<string, string>): Promise<T> {
     const query = new URLSearchParams({ format: 'json', ...params })
     const response = await fetchWithTimeout(`${wikidataApiUrl}?${query}`, {
         headers: { Accept: 'application/json', 'User-Agent': 'movie-catalog/1.0' },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(8000),
     })
     if (!response.ok) throw new Error(`Wikidata: код ${response.status}`)
     const body = await response.json() as T & { error?: { code?: string } }
@@ -53,19 +53,16 @@ async function searchWikidataByTitle(titles: string[], year?: number): Promise<s
                     })
                 }
 
-                // Проверяем топ-3 кандидата одновременно (быстрее в 3 раза)
-                const results = await Promise.all(
-                    candidates.slice(0, 3).map(async (item) => {
-                        const { claims } = await wikidata<{ claims?: { P2603?: Claim[] } }>({
-                            action: 'wbgetclaims', entity: item.id, property: 'P2603',
-                        })
-                        return pickKinopoiskId(claims?.P2603 ?? [])
+                // Проверяем по очереди (первые 3 варианта), чтобы Wikidata не блокировала запросы
+                for (const item of candidates.slice(0, 3)) {
+                    const { claims } = await wikidata<{ claims?: { P2603?: Claim[] } }>({
+                        action: 'wbgetclaims', entity: item.id, property: 'P2603',
                     })
-                )
-                const foundId = results.find(Boolean)
-                if (foundId) return foundId
+                    const kpId = pickKinopoiskId(claims?.P2603 ?? [])
+                    if (kpId) return kpId
+                }
             } catch {
-                // Пробуем следующий язык или название
+                // Идём дальше к следующему языку или названию
             }
         }
     }
@@ -80,6 +77,7 @@ export async function findKinopoiskId(
     originalTitle?: string
 ): Promise<string | null> {
     return cached(`kinopoisk:${kind}:${tmdbId}`, ttlMs, async () => {
+        // 1. Точный поиск в Wikidata по номеру TMDB
         try {
             const property = kind === 'movie' ? 'P4947' : 'P4983'
             const { query } = await wikidata<{ query?: { search?: { title: string }[] } }>({
@@ -97,6 +95,7 @@ export async function findKinopoiskId(
             // Идём дальше
         }
 
+        // 2. Поиск по русскому и оригинальному названию + году в Wikidata
         const candidates = [title ?? '', originalTitle ?? ''].filter(Boolean)
         if (candidates.length > 0) {
             return await searchWikidataByTitle(candidates, year)
