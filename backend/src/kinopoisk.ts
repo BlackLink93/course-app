@@ -32,27 +32,43 @@ async function searchWikidataByTitle(titles: string[], year?: number): Promise<s
     for (const rawTitle of titles) {
         const title = rawTitle.trim()
         if (!title) continue
-        try {
-            const searchQuery = year ? `${title} ${year}` : title
-            const { query } = await wikidata<{ query?: { search?: { title: string }[] } }>({
-                action: 'query',
-                list: 'search',
-                srlimit: '5',
-                srsearch: `${searchQuery} haswbstatement:P2603`,
-            })
-            const entities = (query?.search ?? [])
-                .map((item) => item.title)
-                .filter((id) => /^Q\d+$/.test(id))
 
-            for (const entity of entities) {
-                const { claims } = await wikidata<{ claims?: { P2603?: Claim[] } }>({
-                    action: 'wbgetclaims', entity, property: 'P2603',
+        // Пробуем поиск на русском и английском языках
+        for (const lang of ['ru', 'en']) {
+            try {
+                const { search } = await wikidata<{
+                    search?: { id: string; description?: string }[]
+                }>({
+                    action: 'wbsearchentities',
+                    search: title,
+                    language: lang,
+                    uselang: lang,
+                    limit: '5',
                 })
-                const kpId = pickKinopoiskId(claims?.P2603 ?? [])
-                if (kpId) return kpId
+
+                const candidates = (search ?? []).filter((item) => /^Q\d+$/.test(item.id))
+                // Если в описании есть год — ставим его первым в очереди проверки
+                if (year) {
+                    candidates.sort((a, b) => {
+                        const aHasYear = a.description?.includes(String(year)) ? 1 : 0
+                        const bHasYear = b.description?.includes(String(year)) ? 1 : 0
+                        return bHasYear - aHasYear
+                    })
+                }
+
+                for (const item of candidates) {
+                    const { claims } = await wikidata<{ claims?: { P2603?: Claim[] } }>({
+                        action: 'wbgetclaims', entity: item.id, property: 'P2603',
+                    })
+                    const kpId = pickKinopoiskId(claims?.P2603 ?? [])
+                    if (kpId) {
+                        console.log('WIKIDATA_TITLE_FOUND:', { title, lang, entity: item.id, kpId })
+                        return kpId
+                    }
+                }
+            } catch {
+                // Идём дальше
             }
-        } catch {
-            // Пробуем следующее название
         }
     }
     return null
