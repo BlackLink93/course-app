@@ -85,7 +85,7 @@ export async function findPosters(ids: string[]): Promise<number> {
     return found
 }
 
-// Дозаполняет метаданные из TMDB (режиссёр, актёры, рейтинг TMDB, длительность, постер, жанры).
+// Дозаполняет метаданные из кинобазы (режиссёр, актёры, рейтинг, длительность, постер, жанры).
 export async function enrichEntries(ids: string[]): Promise<number> {
     let updated = 0
     for (let from = 0; from < ids.length; from += enrichChunkSize) {
@@ -118,5 +118,6 @@ export function getWatchProviders(id: string): Promise<WatchProvidersResult> {
 }
 
 export function tmdbImage(poster: string, size: 'w92' | 'w500'): string {
+    if (poster.startsWith('https://')) return poster
     return `https://image.tmdb.org/t/p/${size}${poster}`
 }

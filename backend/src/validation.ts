@@ -1,8 +1,10 @@
 const posterPattern = /^\/[A-Za-z0-9_-]+\.(jpg|png)$/
 
-// Имя картинки в TMDB: /1E5baAaEse26fej7uHcjOgEE2t2.jpg. Чужой адрес не пройдёт.
+// Имя картинки в TMDB (/1E5baAaEse26fej7uHcjOgEE2t2.jpg) или прямая https-ссылка на постер Кинопоиска.
 export function isPosterPath(value: unknown): value is string {
-    return typeof value === 'string' && value.length <= 100 && posterPattern.test(value)
+    if (typeof value !== 'string' || value.length > 500) return false
+    if (posterPattern.test(value)) return true
+    return /^https:\/\/\S+$/.test(value) && URL.canParse(value)
 }
 
 export function getMaxYear(): number {
@@ -233,7 +235,7 @@ export function parsePosterIds(value: unknown): string[] {
     return ids
 }
 
-// Записи, для которых нужно дозаполнить метаданные из TMDB.
+// Записи, для которых нужно дозаполнить метаданные из кинобазы.
 export function parseEnrichIds(value: unknown): string[] {
     const ids = (value as { ids?: unknown } | null)?.ids
     if (!Array.isArray(ids) || ids.length === 0 || ids.length > maxEnrichItems ||
