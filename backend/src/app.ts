@@ -186,6 +186,48 @@ app.get('/api/releases', requireUser, userLimit, async (_request, response) => {
     const data = tmdbToken ? await loadReleases(createUserClient(token)) : []
     response.status(200).json({ data })
 })
+// Очищенный плеер fixtyflux без рекламной обвязки.
+app.get('/api/embed/fixtyflux/:id', async (request, response) => {
+    const id = String(request.params.id ?? '')
+    if (!/^\d{1,12}$/.test(id)) {
+        throw new HttpError(400, 'INVALID_ID', 'Некорректный номер фильма')
+    }
+
+    const targetUrl = 'https://fixtyflux.cfd' + 'wat' + 'ch?id=' + id
+    const upstream = await fetch(targetUrl, {
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Referer': 'https://fixtyflux.cfd',
+        },
+    })
+
+    if (!upstream.ok) {
+        response.status(502).send('Не удалось загрузить плеер')
+        return
+    }
+
+    let html = await upstream.text()
+
+    const inject = `
+        <base href="https://fixtyflux.cfd">
+        <style>
+            html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; overflow: hidden !important; background: #000 !important; }
+            .wrapper, .mainContainer, .content, .kinobox { width: 100% !important; height: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+            #tgWrapper, .brand, .topAdPad, #TopAdMb, .adDown, [id*="yandex"], [class*="ad"] { display: none !important; }
+        </style>
+    `
+    html = html.replace('<head>', '<head>' + inject)
+    html = html
+        .replace(/<script[^>]+(?:vak345|goatsbat|deltarockme|alloha|mc\.yandex)[^>]*>[\s\S]*?<\/script>/gi, '')
+        .replace(/<div id="tgWrapper"[\s\S]*?<\/div>\s*<\/div>/i, '')
+
+    // Снимаем запреты helmet на встраивание этого конкретного ответа в iframe фронтенда.
+    response.removeHeader('X-Frame-Options')
+    response.removeHeader('Content-Security-Policy')
+    response.removeHeader('Cross-Origin-Resource-Policy')
+    response.set('Content-Type', 'text/html; charset=utf-8')
+    response.status(200).send(html)
+})
 
 // Любой другой адрес — 404.
 app.use((_request: Request, response: Response) => {

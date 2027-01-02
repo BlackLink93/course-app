@@ -61,11 +61,11 @@ export function getPlayer(link: string | null, seconds = 0): Player | null {
         const id = url.searchParams.get('id')
         if (!id || !/^\d+$/.test(id)) return null
 
-        const query = new URLSearchParams({ id, autoplay: '1' })
+        const apiBase = new URL(import.meta.env.VITE_API_BASE_URL).origin
         return {
             service: 'fixtyflux',
-            origin: 'https://fixtyflux.cfd',
-            src: 'https://fixtyflux.cfd' + path + '?' + query.toString(),
+            origin: apiBase,
+            src: `${apiBase}/api/embed/fixtyflux/${id}`,
         }
     }
 
