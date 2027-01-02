@@ -1,10 +1,13 @@
+// Имя картинки в TMDB (/1E5baAaEse26fej7uHcjOgEE2t2.jpg) или полный адрес постера.
+// Полный адрес — только с серверов, откуда приходят постеры Кинопоиска.
+// Тот же список: img-src во frontend/vite.config.ts и private.is_poster в базе.
 const posterPattern = /^\/[A-Za-z0-9_-]+\.(jpg|png)$/
+const posterUrlPattern =
+    /^https:\/\/(image\.tmdb\.org|image\.openmoviedb\.com|([a-z0-9-]+\.)+yandex\.net)\/[A-Za-z0-9._~%/-]+$/
 
-// Имя картинки в TMDB (/1E5baAaEse26fej7uHcjOgEE2t2.jpg) или прямая https-ссылка на постер Кинопоиска.
 export function isPosterPath(value: unknown): value is string {
-    if (typeof value !== 'string' || value.length > 500) return false
-    if (posterPattern.test(value)) return true
-    return /^https:\/\/\S+$/.test(value) && URL.canParse(value)
+    return typeof value === 'string' && value.length <= 300 &&
+        (posterPattern.test(value) || posterUrlPattern.test(value))
 }
 
 export function getMaxYear(): number {

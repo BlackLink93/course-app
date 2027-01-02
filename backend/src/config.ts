@@ -24,3 +24,6 @@ export const tmdbApiUrl = process.env.TMDB_API_URL ?? 'https://api.themoviedb.or
 
 // Открытая база Wikidata: по номеру TMDB подсказывает номер на Кинопоиске. Ключ не нужен.
 export const wikidataApiUrl = process.env.WIKIDATA_API_URL ?? 'https://www.wikidata.org/w/api.php'
+
+// Поиск фильмов: неофициальный API Кинопоиска.
+export const kinopoiskApiUrl = process.env.KINOPOISK_API_URL ?? 'https://api.kinopoisk.dev'

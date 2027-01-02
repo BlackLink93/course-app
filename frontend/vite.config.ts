@@ -18,7 +18,7 @@ function contentSecurityPolicy(env: Record<string, string>): Plugin {
                 "worker-src 'self'",
                 "style-src 'self'",
                 "font-src 'self'",
-                `img-src 'self' blob: ${supabase} https:`,
+                `img-src 'self' blob: ${supabase} https://image.tmdb.org https://image.openmoviedb.com https://*.yandex.net`,
                 `connect-src 'self' ${supabase} ${api}`,
                 `frame-src https://www.youtube-nocookie.com https://rutube.ru https://vkvideo.ru ${api}`,
                 "manifest-src 'self'",

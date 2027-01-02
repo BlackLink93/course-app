@@ -15,6 +15,7 @@
 - Переменные: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `FRONTEND_ORIGIN`
 - Необязательная: `TMDB_TOKEN` — ключ TMDB (API Read Access Token) для поиска
   постеров. Это секрет: он хранится только здесь и в `backend/.env`.
+- `KINOPOISK_API_KEY` — ключ API Кинопоиска, без него поиск фильмов не работает. Тоже секрет.
 
 `PORT` задаёт Render. Сервер слушает `0.0.0.0`, иначе хостинг не сможет
 передать ему запросы. `FRONTEND_ORIGIN` — точный адрес сайта без `/` в конце.

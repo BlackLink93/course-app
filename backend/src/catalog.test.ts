@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 process.env.SUPABASE_URL ??= 'http://localhost'
 process.env.SUPABASE_PUBLISHABLE_KEY ??= 'test'
 process.env.FRONTEND_ORIGIN ??= 'https://site.example'
-process.env.TMDB_TOKEN = 'secret'
+process.env.KINOPOISK_API_KEY = 'secret'
 const {
     findPoster, findRecommendations, findTrailer, getCatalogDetails,
     getSeasonEpisodes, getSeriesReleases, pickMatch, pickRandomItems, pickTrailer, searchCatalog, shorten,
@@ -33,108 +33,65 @@ test('длинное описание обрезается по предложе
     assert.ok(shorten('слово '.repeat(200)).length <= 500)
 })
 
-test('поиск собирает все страницы без повторов и не больше пяти', async (t) => {
+const kinopoiskPoster = 'https://cdnabc.svc.cdn.yandex.net/get-kinopoisk-image/1/a-b/300x450'
+const film = {
+    id: 42664, name: 'Иван Васильевич меняет профессию', type: 'movie', isSeries: false, year: 1973,
+    poster: { previewUrl: kinopoiskPoster }, rating: { kp: 8.83 }, movieLength: 88,
+    genres: [{ name: 'фантастика' }, { name: 'комедия' }],
+    persons: [{ name: 'Леонид Гайдай', enProfession: 'director' }, { name: 'Юрий Яковлев', enProfession: 'actor' }],
+}
+
+test('поиск: ключ в заголовке, ответ из кэша, чужой постер не проходит', async (t) => {
     clearCache()
-    const pages: number[] = []
-    t.mock.method(globalThis, 'fetch', async (input: string) => {
-        const page = Number(new URL(input).searchParams.get('page'))
-        pages.push(page)
-        if (page === 3) return Response.json({}, { status: 500 })
-        return Response.json({ total_pages: 9, results: [
-            { id: 1, media_type: 'movie', title: 'Люди Икс', release_date: '2000-07-13' },
-            { id: page * 10, media_type: 'movie', title: `Люди Икс ${page}` },
-        ] })
+    const calls: [URL, Headers][] = []
+    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+        calls.push([new URL(input), new Headers(init.headers)])
+        return Response.json({ docs: [film,
+            { id: 7, name: 'Другой', year: 2000, poster: { previewUrl: 'https://evil.example/a.jpg' } },
+            { id: 8, name: '' }] })
     })
-    const found = await searchCatalog('люди икс')
-    assert.deepEqual(pages, [1, 2, 3, 4, 5])
-    assert.deepEqual(found.map((entry) => entry.id), [1, 10, 20, 40, 50])
+    const found = await searchCatalog('Иван')
+    await searchCatalog('иван')
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0][1].get('x-api-key'), 'secret')
+    assert.equal(calls[0][0].searchParams.get('query'), 'Иван')
+    assert.deepEqual(found.map(({ id, poster, tmdbRating }) => [id, poster, tmdbRating]),
+        [[42664, kinopoiskPoster, 8.8], [7, null, null]])
 })
 
-test('случайный выбор передаёт фильтры в TMDB и не падает без жанра у сериалов', async (t) => {
+test('случайный выбор передаёт фильтры', async (t) => {
     clearCache()
     const calls: URL[] = []
     t.mock.method(globalThis, 'fetch', async (input: string) => {
         calls.push(new URL(input))
-        return Response.json({ total_pages: 1, results: [
-            { id: 3, title: 'Комедия', release_date: '2001-01-01', genre_ids: [35, 18], overview: 'О чём' },
-        ] })
+        return Response.json({ docs: [film] })
     })
-    const [found] = await pickRandomItems({ kind: 'movie', genre: 'comedy', minutes: 100 })
-    assert.equal(calls[0].pathname, '/3/discover/movie')
-    assert.equal(calls[0].searchParams.get('with_genres'), '35')
-    assert.equal(calls[0].searchParams.get('with_runtime.lte'), '100')
-    assert.deepEqual([found.id, found.genres, found.description], [3, ['comedy', 'drama'], 'О чём'])
-    assert.deepEqual(await pickRandomItems({ kind: 'series', genre: 'horror', minutes: null }), [])
-    // Без вида «ужасы» находятся среди фильмов.
-    assert.equal((await pickRandomItems({ kind: null, genre: 'horror', minutes: null }))[0].kind, 'movie')
+    const [picked] = await pickRandomItems({ kind: 'movie', genre: 'comedy', minutes: 90 })
+    assert.equal(calls[0].searchParams.get('genres.name'), 'комедия')
+    assert.equal(calls[0].searchParams.get('movieLength'), '1-90')
+    assert.equal(calls[0].searchParams.get('isSeries'), 'false')
+    assert.deepEqual(picked.genres, ['sci-fi', 'comedy'])
 })
 
-test('ответы кинобазы, кэш, прямой tmdb_id, титры и рекомендации', async (t) => {
+test('подробности, трейлер и подбор по названию', async (t) => {
     clearCache()
-    const calls: { url: URL; auth: string }[] = []
-    const answers: Record<string, unknown> = {
-        '/3/search/multi': { results: [
-            { id: 5, media_type: 'person', name: 'Актёр' },
-            { id: 7, media_type: 'tv', name: 'Декстер', original_name: 'Dexter', first_air_date: '2006-10-01', poster_path: '/d.jpg', vote_average: 8.21, vote_count: 100 },
-            { id: 8, media_type: 'movie', title: 'Драйв', original_title: 'Drive', release_date: '', poster_path: '//evil/x.jpg' },
-        ] },
-        '/3/tv/7': {
-            id: 7, name: 'Декстер', original_name: 'Dexter', first_air_date: '2006-10-01',
-            overview: 'Описание', poster_path: '/d.jpg', vote_average: 8.24, vote_count: 500,
-            genres: [{ id: 37 }, { id: 80 }, { id: 18 }], episode_run_time: [],
-            created_by: [{ name: 'James Manos Jr.' }],
-            credits: { cast: [{ name: 'Michael C. Hall' }, { name: 'Jennifer Carpenter' }] },
-            seasons: [{ season_number: 0, episode_count: 50 }, { season_number: 1, episode_count: 12 }],
-            last_episode_to_air: { air_date: '2026-12-27', season_number: 2, episode_number: 5 },
-            next_episode_to_air: { air_date: 'скоро', season_number: 2, episode_number: 6 },
-        },
-        '/3/search/tv': { results: [{ id: 7, name: 'Декстер', first_air_date: '2006-10-01', poster_path: '/d.jpg' }] },
-        '/3/tv/7/videos': { results: [{ key: 'abcdefghijk', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru' }] },
-        '/3/tv/7/recommendations': { results: [{ id: 9, name: 'Ганнибал', original_name: 'Hannibal', first_air_date: '2013-04-04', poster_path: '/h.jpg' }] },
-    }
-    t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
-        const url = new URL(input)
-        calls.push({ url, auth: new Headers(init.headers).get('authorization') ?? '' })
-        return Response.json(answers[url.pathname] ?? {}, { status: answers[url.pathname] ? 200 : 404 })
+    t.mock.method(globalThis, 'fetch', async (input: string) => {
+        const { pathname } = new URL(input)
+        if (pathname === '/v1.4/movie/search') return Response.json({ docs: [film] })
+        if (pathname === '/v1.4/movie/42664') return Response.json({ ...film,
+            videos: { trailers: [{ url: 'https://vk.com/video1' }, { url: 'https://www.youtube.com/embed/abcdefghijk' }] } })
+        return Response.json({}, { status: 404 })
     })
-
-    const found = await searchCatalog('Дек')
-    assert.deepEqual(found.map((entry) => [entry.kind, entry.year, entry.poster]),
-        [['series', 2006, '/d.jpg'], ['movie', null, null]])
-    assert.equal(calls[0].auth, 'Bearer secret')
-    assert.ok(!calls[0].url.href.includes('secret'))
-
-    // Повторный поиск берётся из кэша.
-    const countAfterFirst = calls.length
-    await searchCatalog('дек')
-    assert.equal(calls.length, countAfterFirst)
-
-    // Дата в чужом виде не проходит.
-    assert.deepEqual(await getSeriesReleases(7),
-        { last: { date: '2026-12-27', season: 2, episode: 5 }, next: null })
-
-    const details = await getCatalogDetails('series', 7)
-    assert.equal(details.genre, 'crime')
-    assert.deepEqual(details.genres, ['crime', 'drama'])
-    assert.equal(details.tmdbRating, 8.2)
-    assert.equal(details.director, 'James Manos Jr.')
-    assert.equal(details.cast, 'Michael C. Hall, Jennifer Carpenter')
-    assert.equal(details.runtime, null)
-    assert.deepEqual(details.seasons, { 1: 12 })
-    assert.equal(await findPoster('ДЕКСТЕР', 2006, 'series'), '/d.jpg')
+    const details = await getCatalogDetails('movie', 42664)
+    assert.equal(details.kinopoiskId, '42664')
+    assert.equal(details.director, 'Леонид Гайдай')
+    assert.equal(details.runtime, 88)
     await assert.rejects(getCatalogDetails('movie', 99), { status: 404 })
-
-    // С tmdbId трейлер запрашивается напрямую без /search/tv.
-    const beforeTrailer = calls.length
-    assert.deepEqual(await findTrailer('Любое', 1900, 'series', null, 7), { key: 'abcdefghijk', russian: true })
-    assert.equal(calls[beforeTrailer].url.pathname, '/3/tv/7/videos')
-
-    // Рекомендации по tmdbId.
-    const recs = await findRecommendations('Декстер', 2006, 'series', null, 7)
-    assert.equal(recs.tmdbId, 7)
-    assert.equal(recs.items[0].title, 'Ганнибал')
-
-    assert.equal(await findTrailer('Другое', 2006, 'series', null), null)
+    assert.equal((await findTrailer('Любое', 1900, 'movie', null, 42664))?.key, 'abcdefghijk')
+    assert.equal(await findPoster(film.name, 1973, 'movie'), kinopoiskPoster)
+    // Первый попавшийся фильм с другим названием не подставляем.
+    assert.equal(await findPoster('Моё домашнее видео', 1973, 'movie'), null)
+    assert.deepEqual(await findRecommendations('Моё домашнее видео', 1973, 'movie', null), { items: [], tmdbId: null })
 })
 
 test('трейлер: сначала русский, чужие площадки и странные ключи отбрасываются', () => {
@@ -170,14 +127,28 @@ test('номер на Кинопоиске: поиск по TMDB, кэш и не
     assert.equal(pickKinopoiskId([claim('../evil'), claim(5), {}]), null)
 })
 
-test('серии сезона: чужие и битые данные не проходят', async (t) => {
+test('серии сезона: битые данные не проходят', async (t) => {
     clearCache()
-    t.mock.method(globalThis, 'fetch', async () => Response.json({ episodes: [
-        { episode_number: 1, name: 'Пилот', air_date: '2008-01-20' },
-        { episode_number: 2, air_date: '' },
-        { episode_number: 0, name: 'Спецвыпуск' }, { name: 'Без номера' },
-    ] }))
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ docs: [{ number: 1, episodes: [
+        { number: 1, name: 'Пилот', airDate: '2008-01-20T00:00:00.000Z' }, { number: 2 },
+        { number: 0, name: 'Спецвыпуск' }, { name: 'Без номера' },
+    ] }] }))
     assert.deepEqual(await getSeasonEpisodes(1, 1), [
         { episode: 1, name: 'Пилот', date: '2008-01-20' }, { episode: 2, name: '', date: null },
     ])
+})
+
+test('даты серий: последняя вышедшая, ближайшая будущая и число серий', async (t) => {
+    clearCache()
+    const day = (shift: number) => new Date(Date.now() + shift * 86_400_000).toISOString()
+    t.mock.method(globalThis, 'fetch', async (input: string) => new URL(input).pathname === '/v1.4/season'
+        ? Response.json({ docs: [
+            { number: 2, episodes: [{ number: 3, airDate: day(9) }, { number: 1, airDate: day(-5) }, { number: 2, airDate: day(2) }, { number: 4 }] },
+            { number: 0, episodes: [{ number: 1, airDate: day(1) }] },
+            { number: 1, episodes: [{ number: 1, airDate: '2020-01-01' }] },
+        ] })
+        : Response.json({ id: 5, name: 'Сериал', isSeries: true }))
+    const { last, next } = await getSeriesReleases(5)
+    assert.deepEqual([last?.season, last?.episode, next?.season, next?.episode], [2, 1, 2, 2])
+    assert.deepEqual((await getCatalogDetails('series', 5)).seasons, { 1: 1, 2: 4 })
 })

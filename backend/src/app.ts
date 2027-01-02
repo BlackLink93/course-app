@@ -5,7 +5,6 @@ import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { requireUser } from './auth.js'
 import { findMatch, getCatalogDetails, getSeasonEpisodes, pickRandomItems, searchCatalog } from './catalog.js'
-import { findKinopoiskId } from './kinopoisk.js'
 import { frontendOrigin, tmdbToken } from './config.js'
 import {
     createUserClient, enrichMediaEntries, fillPosters, importMedia, insertMedia,
@@ -81,10 +80,8 @@ app.post('/api/media', requireUser, userLimit, smallJson, async (request, respon
             input.tmdbId ??= match.id
         }
     }
-    // Номер на Кинопоиске нужен для точной ссылки. Не нашёлся — запись сохраняем без него.
-    if (!input.sourceId && input.tmdbId) {
-        input.sourceId = await findKinopoiskId(input.kind, input.tmdbId).catch(() => null)
-    }
+    // Кинобаза — Кинопоиск, поэтому номер в ней и есть номер на Кинопоиске.
+    if (!input.sourceId && input.tmdbId) input.sourceId = String(input.tmdbId)
     const { token, userId } = response.locals.auth
     const supabase = createUserClient(token)
     const data = await insertMedia(supabase, userId, input)

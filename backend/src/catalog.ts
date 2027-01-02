@@ -1,6 +1,7 @@
 import { fetchWithTimeout } from './auth.js'
 import { cached } from './cache.js'
-import { HttpError } from './validation.js'
+import { kinopoiskApiUrl } from './config.js'
+import { HttpError, isPosterPath } from './validation.js'
 
 type Kind = 'movie' | 'series'
 
@@ -69,6 +70,8 @@ const kpGenres: Record<string, string> = {
 const searchTtlMs = 15 * 60 * 1000
 const detailsTtlMs = 30 * 60 * 1000
 const releasesTtlMs = 3 * 60 * 60 * 1000
+// У API Кинопоиска есть дневной предел запросов, поэтому даты держим дольше.
+const datesTtlMs = 12 * 60 * 60 * 1000
 
 async function kpRequest<T>(path: string, params: Record<string, string | string[]> = {}): Promise<T> {
     const apiKey = process.env.KINOPOISK_API_KEY
@@ -84,7 +87,7 @@ async function kpRequest<T>(path: string, params: Record<string, string | string
         }
     }
     const qs = query.toString()
-    const url = 'https://api.kinopoisk.dev' + path + (qs ? `?${qs}` : '')
+    const url = kinopoiskApiUrl + path + (qs ? `?${qs}` : '')
 
     let response: Response
     try {
@@ -117,8 +120,8 @@ function roundRating(doc: KpDoc): number | null {
 }
 
 function extractPoster(doc: KpDoc): string | null {
-    const raw = doc.poster?.previewUrl || doc.poster?.url || ''
-    return raw.startsWith('https://') ? raw : null
+    // Адрес с незнакомого сервера база не примет, поэтому сразу пропускаем.
+    return [doc.poster?.previewUrl, doc.poster?.url].find(isPosterPath) ?? null
 }
 
 function toItem(doc: KpDoc): CatalogItem {
@@ -225,11 +228,17 @@ export async function getCatalogDetails(kind: Kind, id: number): Promise<Catalog
             .filter((p) => p.enProfession === 'actor')
             .map((p) => p.name || p.enName)
 
-        const seasons = Object.fromEntries(
+        let seasons = Object.fromEntries(
             (doc.seasonsInfo ?? [])
                 .filter((s) => typeof s.number === 'number' && s.number > 0 && typeof s.episodesCount === 'number' && s.episodesCount > 0)
                 .map((s) => [String(s.number), s.episodesCount as number])
         )
+        // Число серий приходит не всегда. Тогда считаем их по списку сезонов.
+        if (base.kind === 'series' && Object.keys(seasons).length === 0) {
+            const dates = await loadEpisodeDates(id).catch(() => [])
+            seasons = {}
+            for (const { season } of dates) seasons[season] = (seasons[season] ?? 0) + 1
+        }
 
         return {
             ...base,
@@ -263,7 +272,7 @@ export async function findMatch(
 ): Promise<CatalogItem | null> {
     const items = await searchCatalog(title)
     const filtered = items.filter((item) => item.kind === kind)
-    return filtered.find((item) => poster && item.poster === poster) ?? pickMatch(filtered, title, year) ?? filtered[0] ?? null
+    return filtered.find((item) => poster && item.poster === poster) ?? pickMatch(filtered, title, year)
 }
 
 export async function findPoster(title: string, year: number, kind: Kind): Promise<string | null> {
@@ -330,15 +339,38 @@ export async function findRecommendations(
 export type EpisodeDate = { date: string; season: number; episode: number }
 export type SeriesReleases = { last: EpisodeDate | null; next: EpisodeDate | null }
 
-export async function getSeriesReleases(_tmdbId: number): Promise<SeriesReleases> {
-    return { last: null, next: null }
+type KpSeason = { number?: number; episodes?: { number?: number; name?: string; airDate?: string }[] }
+
+// Все серии сериала по порядку. У серии без даты date = ''.
+function loadEpisodeDates(kpId: number): Promise<EpisodeDate[]> {
+    return cached(`kp:dates:${kpId}`, datesTtlMs, async () => {
+        const data = await kpRequest<{ docs?: KpSeason[] }>('/v1.4/season', { movieId: String(kpId), limit: '100' })
+        return (data.docs ?? [])
+            .flatMap(({ number: season = 0, episodes }) => (episodes ?? []).map(({ number: episode = 0, airDate }) => ({
+                season,
+                episode,
+                date: typeof airDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(airDate) ? airDate.slice(0, 10) : '',
+            })))
+            .filter(({ season, episode }) => season > 0 && episode > 0)
+            .sort((a, b) => a.season - b.season || a.episode - b.episode)
+    })
+}
+
+// Последняя вышедшая и ближайшая будущая серия.
+export async function getSeriesReleases(kpId: number): Promise<SeriesReleases> {
+    const today = new Date().toISOString().slice(0, 10)
+    const dated = (await loadEpisodeDates(kpId)).filter(({ date }) => date !== '')
+    return {
+        last: dated.filter(({ date }) => date <= today).at(-1) ?? null,
+        next: dated.find(({ date }) => date > today) ?? null,
+    }
 }
 
 export type SeasonEpisode = { episode: number; name: string; date: string | null }
 
 export async function getSeasonEpisodes(kpId: number, season: number): Promise<SeasonEpisode[]> {
     return cached(`kp:season:${kpId}:${season}`, releasesTtlMs, async () => {
-        const data = await kpRequest<{ docs?: { number?: number; episodes?: { number?: number; name?: string; airDate?: string }[] }[] }>(
+        const data = await kpRequest<{ docs?: KpSeason[] }>(
             '/v1.4/season',
             { movieId: String(kpId), number: String(season) }
         )

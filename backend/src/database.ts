@@ -2,7 +2,6 @@ import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { authOptions, fetchWithTimeout } from './auth.js'
 import { publishableKey, supabaseUrl } from './config.js'
-import { findKinopoiskId } from './kinopoisk.js'
 import type { SummaryMedia } from './summary.js'
 import { enrichFromCatalog, findMatch, findPoster, findRecommendations, findTrailer, findWatchProviders, getSeriesReleases } from './catalog.js'
 import type { EpisodeDate } from './catalog.js'
@@ -195,15 +194,14 @@ export async function loadKinopoiskId(supabase: SupabaseClient, id: string): Pro
     if (error) throw new Error(`Не удалось прочитать запись: ${error.message}`)
     if (!data) throw new HttpError(404, 'NOT_FOUND', 'Запись не найдена')
     if (data.source_id) return data.source_id
-    const tmdbId: number | null = data.tmdb_id ??
+    // Кинобаза — Кинопоиск, поэтому номер в ней (tmdb_id) и есть номер на Кинопоиске.
+    const found: number | null = data.tmdb_id ??
         (await findMatch(data.title, data.release_year, data.kind, data.tmdb_poster))?.id ?? null
-    if (!tmdbId) return null
-    const kinopoiskId = await findKinopoiskId(data.kind, tmdbId)
-    if (kinopoiskId) {
-        const { error: saveError } = await supabase
-            .from('media_entries').update({ source_id: kinopoiskId }).eq('id', id)
-        if (saveError) console.error(`Не удалось запомнить номер Кинопоиска: ${saveError.message}`)
-    }
+    if (!found) return null
+    const kinopoiskId = String(found)
+    const { error: saveError } = await supabase
+        .from('media_entries').update({ source_id: kinopoiskId }).eq('id', id)
+    if (saveError) console.error(`Не удалось запомнить номер Кинопоиска: ${saveError.message}`)
     return kinopoiskId
 }
 
