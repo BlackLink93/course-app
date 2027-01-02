@@ -128,19 +128,21 @@ export function MediaForm({ initialValues, item, onSave, onCancel }: MediaFormPr
             setDraft((current) => ({
                 ...current,
                 title: found.title.slice(0, 150),
-                originalTitle: found.originalTitle.slice(0, 150) || current.originalTitle,
+                originalTitle: found.originalTitle.slice(0, 150) || '',
                 kind: found.kind,
                 genre: primary,
-                extraGenres: extraGenres.length > 0 ? extraGenres : current.extraGenres.filter((id) => id !== primary),
-                description: current.description.trim() || found.description,
-                tmdbPoster: found.poster ?? current.tmdbPoster,
+                extraGenres: extraGenres.length > 0 ? extraGenres : [],
+                description: found.description || '',
+                tmdbPoster: found.poster ?? null,
                 tmdbId: found.id,
                 sourceId: found.kinopoiskId,
-                watchUrl: resolveWatchUrl({ watchUrl: current.watchUrl, sourceId: found.kinopoiskId }),
-                tmdbRating: found.tmdbRating ?? current.tmdbRating,
-                director: current.director.trim() || found.director,
-                cast: current.cast.trim() || found.cast,
+                // Перезаписываем ссылку на новую (если found.kinopoiskId найден — подставится она, если нет — очистится)
+                watchUrl: resolveWatchUrl({ watchUrl: null, sourceId: found.kinopoiskId }) ?? '',
+                tmdbRating: found.tmdbRating ?? null,
+                director: found.director || '',
+                cast: found.cast || '',
             }))
+
             setNumbers((current) => ({
                 ...current,
                 year: found.year ? String(found.year) : current.year,

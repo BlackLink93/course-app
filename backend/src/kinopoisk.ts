@@ -43,8 +43,11 @@ async function searchKinopoiskApi(titles: string[], year?: number): Promise<stri
                     'X-API-KEY': apiKey,
                     'Accept': 'application/json',
                 },
-                signal: AbortSignal.timeout(12000), // увеличили с 5 до 12 секунд
+                signal: AbortSignal.timeout(12000),
             })
+            console.log('KP_API_DEBUG:', { title, status: response.status, hasKey: Boolean(apiKey) })
+
+
             if (!response.ok) continue
 
             const data = await response.json() as {
